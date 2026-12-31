@@ -33,8 +33,8 @@ async function openDashboard(){
  el('myProducts').textContent='Loading…';el('sellerOrders').textContent='Loading orders…';el('buyerOrders').textContent='Loading orders…';
  const {data,error}=await client.from('products').select('*').eq('seller_id',currentUser.id).order('created_at',{ascending:false});
  if(error){el('myProducts').textContent='Could not load your products: '+error.message;return}
- const mine=data||[],active=mine.filter(p=>p.is_active);
- el('sellerStats').innerHTML='<b>'+mine.length+'</b> total products · <b>'+active.length+'</b> active products · <b>0</b> sales recorded';
+ const mine=data||[],active=mine.filter(p=>p.is_active);const {data:sellerOrderRows}=await client.from('orders').select('id,order_status').eq('seller_id',currentUser.id);const sellerOrders=sellerOrderRows||[],deliveredSales=sellerOrders.filter(o=>o.order_status==='delivered').length;
+ el('sellerStats').innerHTML='<b>'+mine.length+'</b> total products · <b>'+active.length+'</b> active products · <b>'+sellerOrders.length+'</b> orders · <b>'+deliveredSales+'</b> delivered sales';
  el('myProducts').innerHTML=mine.length?mine.map(p=>{
    const details='<div><b>'+safe(p.title)+'</b><div class="muted">'+safe(p.currency||'USD')+' '+Number(p.price||0).toLocaleString()+' · '+(p.is_active?'Active':'Removed')+'</div></div>';
    const action=p.is_active?'<button class="dark" data-remove="'+safe(p.id)+'">Remove</button>':'<span class="muted">Not listed</span>';
