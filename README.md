@@ -18,8 +18,11 @@ The website uses the Supabase JavaScript client from jsDelivr and connects to th
 - Browse active product listings
 - Search and filter by category
 - Seller account registration and sign-in
-- Seller product publishing
-- Direct WhatsApp contact with sellers
+- Seller product publishing and seller dashboards
+- Private identity-document submissions and administrator-approved seller verification
+- Buyer-approved delivery fee quotes
+- Order delivery tracking with courier, tracking number, estimated delivery and status history
+- Buyer and seller order dashboards
 
 ## Important
 
