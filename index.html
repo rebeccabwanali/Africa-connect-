@@ -55,19 +55,18 @@ function render(){
 
 function updateCartCount(){el('cartCount').textContent=cart.reduce((n,x)=>n+x.qty,0)}
 function addToCart(id){
- if(!currentUser){openAuth();return}
  const p=items.find(x=>x.id===id);if(!p)return;
  if(cart.length&&cart.some(x=>x.seller_id!==p.seller_id||x.currency!==p.currency)){alert('Please finish or clear your current cart before adding products from another seller or currency.');return}
  const found=cart.find(x=>x.id===id);if(found)found.qty++;else cart.push({...p,qty:1});
  updateCartCount();alert('Added to your cart.');
 }
 function openCart(){
- if(!currentUser){openAuth();return}
  el('cart').classList.add('open');
  el('cartItems').innerHTML=cart.length?cart.map(x=>'<div style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #ddd"><div><b>'+safe(x.title)+'</b><div class="muted">'+safe(x.currency)+' '+Number(x.price).toLocaleString()+' each</div></div><div><button onclick="changeQty(\''+safe(x.id)+'\',-1)">−</button> '+x.qty+' <button onclick="changeQty(\''+safe(x.id)+'\',1)">+</button></div></div>').join(''):'Your cart is empty.';
 }
 function changeQty(id,delta){const x=cart.find(i=>i.id===id);if(!x)return;x.qty+=delta;if(x.qty<1)cart=cart.filter(i=>i.id!==id);updateCartCount();openCart()}
 function openCheckout(){
+ if(!currentUser){closeAll();openAuth();return}
  if(!cart.length){alert('Your cart is empty.');return}
  if(cart.some(x=>x.seller_id!==cart[0].seller_id||x.currency!==cart[0].currency)){alert('Checkout one seller and currency at a time.');return}
  closeAll();el('checkout').classList.add('open');
