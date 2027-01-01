@@ -282,18 +282,18 @@ begin
  if v_status='delivery_fee_paid' then v_msg:=v_ref||' Delivery fee confirmed by Zim Connect. Rider will collect your '||coalesce(v_title,'product')||' ('||coalesce(v_selling_type,'retail')||' x'||coalesce(v_qty,1)||'). Deliver to '||coalesce(v_buyer_suburb,v_buyer_town,v_city,'your address')||'.'; end if;
  if v_status='delivery_fee_refunded' then v_msg:=v_ref||' Delivery fee refunded by Zim Connect.'; end if;
  if v_status='delivered' then v_msg:=v_ref||' Did you receive this product? '||coalesce(v_title,'your product')||'. Open My Orders to confirm Yes or No and rate your experience.'; end if;
- if v_buyer is not null then
+ if v_buyer is not null and v_status<>'order_placed' then
   insert into public.user_notifications(user_id,order_id,title,message,reference_number,image_url)
   values(v_buyer,new.order_id,'Order update · '||v_ref,v_msg,v_ref,v_photo);
  end if;
- if v_seller is not null and exists(select 1 from public.orders o where o.id=new.order_id and o.admin_confirmed_at is not null) then
+ if v_seller is not null and v_status<>'order_placed' and exists(select 1 from public.orders o where o.id=new.order_id and o.admin_confirmed_at is not null) then
   insert into public.user_notifications(user_id,order_id,title,message,reference_number,image_url)
   values(v_seller,new.order_id,'Seller order update · '||v_ref,
    case when v_status='delivery_fee_paid' then v_ref||' Delivery fee confirmed. Prepare '||coalesce(v_title,'product')||' ('||coalesce(v_selling_type,'retail')||' x'||coalesce(v_qty,1)||'). Buyer in '||coalesce(v_buyer_suburb,v_buyer_town,v_city,'Zimbabwe')||'. Rider coming to collect.'
    when v_status='admin_confirmed' then v_ref||' Order confirmed. Prepare '||coalesce(v_title,'product')||' ('||coalesce(v_selling_type,'retail')||' x'||coalesce(v_qty,1)||').'
    else v_msg end,v_ref,v_photo);
  end if;
- if v_rider is not null then
+ if v_rider is not null and v_status<>'order_placed' then
   insert into public.user_notifications(user_id,order_id,title,message,reference_number,image_url)
   values(v_rider,new.order_id,'Rider delivery · '||v_ref,
    case when v_status='rider_assigned' then v_ref||' Collect from '||coalesce(v_shop,'seller')||' · '||coalesce(v_shop_suburb,'pickup suburb not set')||', deliver to '||coalesce(v_buyer_name,'buyer')||' '||coalesce(v_buyer_suburb,v_buyer_town,v_city,'')||' ['||coalesce(v_address,'')||'], '||coalesce(v_country,'Zimbabwe')||'. Collect '||coalesce(v_currency,'USD')||' '||coalesce(v_product_total,0)::text||' product price on delivery.'
@@ -384,18 +384,18 @@ begin
  if v_status='delivery_fee_paid' then v_msg:=v_ref||' Delivery fee confirmed by Zim Connect. Rider will collect your '||coalesce(v_title,'product')||' ('||coalesce(v_selling_type,'retail')||' x'||coalesce(v_qty,1)||'). Deliver to '||coalesce(v_buyer_suburb,v_buyer_town,v_city,'your address')||'.'; end if;
  if v_status='delivery_fee_refunded' then v_msg:=v_ref||' Delivery fee refunded by Zim Connect.'; end if;
  if v_status='delivered' then v_msg:=v_ref||' Did you receive this product? '||coalesce(v_title,'your product')||'. Open My Orders to confirm Yes or No and rate your experience.'; end if;
- if v_buyer is not null then
+ if v_buyer is not null and v_status<>'order_placed' then
   insert into public.user_notifications(user_id,order_id,title,message,reference_number,image_url)
   values(v_buyer,new.order_id,'Order update · '||v_ref,v_msg,v_ref,v_photo);
  end if;
- if v_seller is not null and exists(select 1 from public.orders o where o.id=new.order_id and o.admin_confirmed_at is not null) then
+ if v_seller is not null and v_status<>'order_placed' and exists(select 1 from public.orders o where o.id=new.order_id and o.admin_confirmed_at is not null) then
   insert into public.user_notifications(user_id,order_id,title,message,reference_number,image_url)
   values(v_seller,new.order_id,'Seller order update · '||v_ref,
    case when v_status='delivery_fee_paid' then v_ref||' Delivery fee confirmed. Prepare '||coalesce(v_title,'product')||' ('||coalesce(v_selling_type,'retail')||' x'||coalesce(v_qty,1)||'). Buyer in '||coalesce(v_buyer_suburb,v_buyer_town,v_city,'Zimbabwe')||'. Rider coming to collect.'
    when v_status='admin_confirmed' then v_ref||' Order confirmed. Prepare '||coalesce(v_title,'product')||' ('||coalesce(v_selling_type,'retail')||' x'||coalesce(v_qty,1)||').'
    else v_msg end,v_ref,v_photo);
  end if;
- if v_rider is not null then
+ if v_rider is not null and v_status<>'order_placed' then
   insert into public.user_notifications(user_id,order_id,title,message,reference_number,image_url)
   values(v_rider,new.order_id,'Rider delivery · '||v_ref,
    case when v_status='rider_assigned' then v_ref||' Collect from '||coalesce(v_shop,'seller')||' · '||coalesce(v_shop_suburb,'pickup suburb not set')||', deliver to '||coalesce(v_buyer_name,'buyer')||' '||coalesce(v_buyer_suburb,v_buyer_town,v_city,'')||' ['||coalesce(v_address,'')||'], '||coalesce(v_country,'Zimbabwe')||'. Collect '||coalesce(v_currency,'USD')||' '||coalesce(v_product_total,0)::text||' product price on delivery.'
