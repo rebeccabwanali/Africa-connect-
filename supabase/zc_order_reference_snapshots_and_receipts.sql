@@ -230,3 +230,120 @@ grant execute on function public.confirm_order_received(uuid,boolean) to authent
 
 -- Status history and notifications are inserted by private triggers installed by the
 -- corresponding Supabase migrations. They include reference_number and image_url.
+
+
+
+create or replace function private.order_status_event()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare v_status text;
+begin
+ if tg_op='INSERT' then
+  insert into public.order_events(order_id,status,actor_id,actor_label,note) values(new.id,'order_placed',new.buyer_id,'Buyer','Order created');
+  insert into public.user_notifications(user_id,order_id,title,message,reference_number)
+  select au.user_id,new.id,'Admin order alert · '||new.reference_number,new.reference_number||' New order placed. Review and confirm the order.',new.reference_number from public.admin_users au;
+  return new;
+ end if;
+ if new.delivery_quote_status='quoted' and old.delivery_quote_status is distinct from new.delivery_quote_status then v_status:='delivery_fee_quoted'; end if;
+ if new.delivery_fee_status='paid' and old.delivery_fee_status is distinct from new.delivery_fee_status then v_status:='delivery_fee_paid'; end if;
+ if new.delivery_fee_status='refunded' and old.delivery_fee_status is distinct from new.delivery_fee_status then v_status:='delivery_fee_refunded'; end if;
+ if new.admin_confirmed_at is not null and old.admin_confirmed_at is null then v_status:='admin_confirmed'; end if;
+ if new.order_status is distinct from old.order_status and v_status is null then
+  v_status:=case new.order_status when 'processing' then 'seller_preparing' when 'shipped' then 'out_for_delivery' when 'delivered' then 'delivered' else new.order_status end;
+ end if;
+ if v_status is not null then
+  insert into public.order_events(order_id,status,actor_id,actor_label)
+  values(new.id,v_status,auth.uid(),case when private.is_admin() then 'Admin' when auth.uid()=new.seller_id then 'Seller' when auth.uid()=new.rider_id then 'Rider' else 'System' end);
+ end if;
+ return new;
+end; $$;
+drop trigger if exists trg_orders_status_event on public.orders;
+create trigger trg_orders_status_event after insert or update of order_status,delivery_quote_status,delivery_fee_status,admin_confirmed_at
+ on public.orders for each row execute function private.order_status_event();
+
+create or replace function private.order_event_notify()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare
+ v_ref text; v_title text; v_photo text; v_buyer_town text; v_buyer_suburb text; v_city text; v_country text;
+ v_status text; v_buyer uuid; v_seller uuid; v_rider uuid; v_buyer_name text; v_buyer_phone text; v_address text;
+ v_shop text; v_shop_suburb text; v_product_total numeric; v_currency text; v_selling_type text; v_qty integer; v_msg text;
+begin
+ select o.reference_number,o.buyer_town,o.buyer_suburb,o.delivery_city,o.delivery_country,o.buyer_id,o.seller_id,o.rider_id,o.buyer_name,o.buyer_phone,
+        o.delivery_address,o.seller_shop_name,o.seller_suburb,o.subtotal,o.currency
+ into v_ref,v_buyer_town,v_buyer_suburb,v_city,v_country,v_buyer,v_seller,v_rider,v_buyer_name,v_buyer_phone,
+      v_address,v_shop,v_shop_suburb,v_product_total,v_currency
+ from public.orders o where o.id=new.order_id;
+ select oi.product_title_snapshot,oi.product_photo_snapshot,oi.selling_type_snapshot,oi.quantity
+ into v_title,v_photo,v_selling_type,v_qty from public.order_items oi where oi.order_id=new.order_id order by oi.created_at limit 1;
+ v_status:=new.status;
+ v_msg:=v_ref||' '||replace(v_status,'_',' ')||'. Product: '||coalesce(v_title,'your order')||'.';
+ if v_status='delivery_fee_quoted' then v_msg:=v_ref||' Delivery quotation is ready. Review and approve the delivery fee before dispatch.'; end if;
+ if v_status='delivery_fee_paid' then v_msg:=v_ref||' Delivery fee confirmed by Zim Connect. Rider will collect your '||coalesce(v_title,'product')||' ('||coalesce(v_selling_type,'retail')||' x'||coalesce(v_qty,1)||'). Deliver to '||coalesce(v_buyer_suburb,v_buyer_town,v_city,'your address')||'.'; end if;
+ if v_status='delivery_fee_refunded' then v_msg:=v_ref||' Delivery fee refunded by Zim Connect.'; end if;
+ if v_status='delivered' then v_msg:=v_ref||' Did you receive this product? '||coalesce(v_title,'your product')||'. Open My Orders to confirm Yes or No and rate your experience.'; end if;
+ if v_buyer is not null then
+  insert into public.user_notifications(user_id,order_id,title,message,reference_number,image_url)
+  values(v_buyer,new.order_id,'Order update · '||v_ref,v_msg,v_ref,v_photo);
+ end if;
+ if v_seller is not null and exists(select 1 from public.orders o where o.id=new.order_id and o.admin_confirmed_at is not null) then
+  insert into public.user_notifications(user_id,order_id,title,message,reference_number,image_url)
+  values(v_seller,new.order_id,'Seller order update · '||v_ref,
+   case when v_status='delivery_fee_paid' then v_ref||' Delivery fee confirmed. Prepare '||coalesce(v_title,'product')||' ('||coalesce(v_selling_type,'retail')||' x'||coalesce(v_qty,1)||'). Buyer in '||coalesce(v_buyer_suburb,v_buyer_town,v_city,'Zimbabwe')||'. Rider coming to collect.'
+   when v_status='admin_confirmed' then v_ref||' Order confirmed. Prepare '||coalesce(v_title,'product')||' ('||coalesce(v_selling_type,'retail')||' x'||coalesce(v_qty,1)||').'
+   else v_msg end,v_ref,v_photo);
+ end if;
+ if v_rider is not null then
+  insert into public.user_notifications(user_id,order_id,title,message,reference_number,image_url)
+  values(v_rider,new.order_id,'Rider delivery · '||v_ref,
+   case when v_status='rider_assigned' then v_ref||' Collect from '||coalesce(v_shop,'seller')||' · '||coalesce(v_shop_suburb,'pickup suburb not set')||', deliver to '||coalesce(v_buyer_name,'buyer')||' '||coalesce(v_buyer_suburb,v_buyer_town,v_city,'')||' ['||coalesce(v_address,'')||'], '||coalesce(v_country,'Zimbabwe')||'. Collect '||coalesce(v_currency,'USD')||' '||coalesce(v_product_total,0)::text||' product price on delivery.'
+   else v_msg end,v_ref,v_photo);
+ end if;
+ if v_status in ('order_placed','delivery_fee_paid','delivery_fee_refunded','buyer_confirmed_received','dispute') then
+  insert into public.user_notifications(user_id,order_id,title,message,reference_number,image_url)
+  select au.user_id,new.order_id,'Admin alert · '||v_ref,v_msg,v_ref,v_photo from public.admin_users au;
+ end if;
+ return new;
+end; $$;
+drop trigger if exists trg_order_event_notify on public.order_events;
+create trigger trg_order_event_notify after insert on public.order_events for each row execute function private.order_event_notify();
+
+create or replace function private.notify_seller_order_item_snapshot()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare v_ref text;
+begin
+ select reference_number into v_ref from public.orders where id=new.order_id;
+ insert into public.user_notifications(user_id,order_id,title,message,reference_number,image_url)
+ values(new.seller_id,new.order_id,'New order · '||v_ref,
+ v_ref||' New order. Prepare '||new.product_title_snapshot||' ('||new.selling_type_snapshot||' x'||new.quantity||'). Waiting for Zim Connect order confirmation.',
+ v_ref,new.product_photo_snapshot);
+ insert into public.user_notifications(user_id,order_id,title,message,reference_number,image_url)
+ select o.buyer_id,new.order_id,'Order placed · '||v_ref,
+ v_ref||' Your order was placed: '||new.product_title_snapshot||' ('||new.selling_type_snapshot||' x'||new.quantity||').',
+ v_ref,new.product_photo_snapshot from public.orders o where o.id=new.order_id;
+ insert into public.user_notifications(user_id,order_id,title,message,reference_number,image_url)
+ select au.user_id,new.order_id,'New order · '||v_ref,
+ v_ref||' New order record created. Confirm payment/delivery-fee checks before releasing to seller and assigning a rider.',
+ v_ref,new.product_photo_snapshot from public.admin_users au;
+ return new;
+end; $$;
+drop trigger if exists trg_notify_seller_order_item_snapshot on public.order_items;
+create trigger trg_notify_seller_order_item_snapshot after insert on public.order_items
+ for each row execute function private.notify_seller_order_item_snapshot();
+
+create or replace function public.update_order_tracking(p_order_id uuid,p_status text,p_tracking_number text default null,p_courier_name text default null,p_estimated_delivery date default null,p_location text default null,p_note text default null)
+returns void language plpgsql security definer set search_path='' as $$
+declare v_order public.orders%rowtype;
+begin
+ if auth.uid() is null then raise exception 'Please sign in.'; end if;
+ if p_status not in ('accepted','processing','shipped','delivered') then raise exception 'Invalid delivery status.'; end if;
+ select * into v_order from public.orders where id=p_order_id for update;
+ if not found or v_order.seller_id<>auth.uid() then raise exception 'Order not found.'; end if;
+ if v_order.delivery_quote_status<>'approved' or v_order.delivery_fee_status<>'paid' then raise exception 'The buyer must approve the delivery charge and Zim Connect must confirm payment before dispatch.'; end if;
+ if p_status in ('shipped','delivered') and coalesce(trim(p_tracking_number),'')='' then raise exception 'Enter a tracking number before marking this order shipped.'; end if;
+ if p_status in ('shipped','delivered') and coalesce(trim(p_courier_name),'')='' then raise exception 'Enter the courier or delivery company.'; end if;
+ update public.orders set order_status=p_status,tracking_number=nullif(trim(coalesce(p_tracking_number,'')),''),courier_name=nullif(trim(coalesce(p_courier_name,'')),''),estimated_delivery=p_estimated_delivery,
+ shipped_at=case when p_status='shipped' then coalesce(shipped_at,now()) else shipped_at end,
+ delivered_at=case when p_status='delivered' then coalesce(delivered_at,now()) else delivered_at end,updated_at=now()
+ where id=p_order_id;
+ insert into public.order_tracking_events(order_id,status,location,note,created_by)
+ values(p_order_id,p_status,nullif(trim(coalesce(p_location,'')),''),nullif(trim(coalesce(p_note,'')),''),auth.uid());
+end; $$;
