@@ -1,71 +1,69 @@
--- Zim Connect nationwide delivery fees (USD)
--- Run against project bjgevphfkukvcbtviwam.
+-- Zim Connect nationwide delivery fee rules.
+-- Exact fee schedule supplied by the site owner:
+-- $0 collection; $2 same suburb; $3 same town;
+-- $5 Harare/Chitungwiza/Ruwa/Norton cluster;
+-- $20 medium towns to/from that cluster; $30 all other nationwide towns.
 
-create table if not exists public.delivery_fees (
- id uuid primary key default gen_random_uuid(),
- fee_code text not null unique,
- origin_town text,
- destination_town text,
- fee_type text not null check (fee_type in ('collection','same_suburb','same_town','nearby_intercity','default_far')),
- amount numeric(10,2) not null check (amount>=0),
- estimated_time text not null,
- is_active boolean not null default true,
- updated_at timestamptz not null default now(),
- constraint delivery_fee_pair_required check (
-  (fee_type='nearby_intercity' and origin_town is not null and destination_town is not null)
-  or fee_type in ('collection','same_suburb','same_town','default_far')
- )
-);
-alter table public.products add column if not exists seller_town text;
-alter table public.delivery_fees enable row level security;
-drop policy if exists delivery_fees_public_read on public.delivery_fees;
-create policy delivery_fees_public_read on public.delivery_fees for select to anon,authenticated using (is_active=true or private.is_admin());
-drop policy if exists delivery_fees_admin_manage on public.delivery_fees;
-create policy delivery_fees_admin_manage on public.delivery_fees for all to authenticated using (private.is_admin()) with check (private.is_admin());
-grant select on public.delivery_fees to anon,authenticated;
-grant insert,update,delete on public.delivery_fees to authenticated;
-
+delete from public.delivery_fees;
 insert into public.delivery_fees(fee_code,origin_town,destination_town,fee_type,amount,estimated_time,is_active)
 values
- ('collection',null,null,'collection',0,'Shop collection',true),
- ('same_suburb',null,null,'same_suburb',2,'Same day / next day',true),
- ('same_town',null,null,'same_town',3,'Same day / next day',true),
- ('default_far',null,null,'default_far',20,'2–4 days',true),
- ('harare_chitungwiza','Harare','Chitungwiza','nearby_intercity',5,'Same day / next day',true),
- ('harare_ruwa','Harare','Ruwa','nearby_intercity',5,'Same day / next day',true),
- ('harare_norton','Harare','Norton','nearby_intercity',5,'Same day / next day',true),
- ('harare_marondera','Harare','Marondera','nearby_intercity',5,'Same day / next day',true),
- ('harare_bindura','Harare','Bindura','nearby_intercity',5,'Same day / next day',true),
- ('harare_mazowe','Harare','Mazowe','nearby_intercity',5,'Same day / next day',true),
- ('harare_shamva','Harare','Shamva','nearby_intercity',5,'Same day / next day',true),
- ('harare_murewa','Harare','Murewa','nearby_intercity',5,'Same day / next day',true),
- ('harare_chegutu','Harare','Chegutu','nearby_intercity',5,'Same day / next day',true),
- ('chitungwiza_ruwa','Chitungwiza','Ruwa','nearby_intercity',5,'Same day / next day',true),
- ('chitungwiza_norton','Chitungwiza','Norton','nearby_intercity',5,'Same day / next day',true),
- ('ruwa_norton','Ruwa','Norton','nearby_intercity',5,'Same day / next day',true)
-on conflict (fee_code) do update set origin_town=excluded.origin_town,destination_town=excluded.destination_town,
- fee_type=excluded.fee_type,amount=excluded.amount,estimated_time=excluded.estimated_time,is_active=true,updated_at=now();
+('collection',null,null,'collection',0,'Collection',true),
+('same_suburb',null,null,'same_suburb',2,'Same Day',true),
+('same_town',null,null,'same_town',3,'Same Day / Next Day',true),
+('far_town_nationwide',null,null,'default_far',30,'2-4 Days',true),
+('near_harare_chitungwiza','Harare','Chitungwiza','nearby_intercity',5,'Same Day / Next Day',true),
+('near_harare_ruwa','Harare','Ruwa','nearby_intercity',5,'Same Day / Next Day',true),
+('near_harare_norton','Harare','Norton','nearby_intercity',5,'Same Day / Next Day',true),
+('near_chitungwiza_ruwa','Chitungwiza','Ruwa','nearby_intercity',5,'Same Day / Next Day',true),
+('near_chitungwiza_norton','Chitungwiza','Norton','nearby_intercity',5,'Same Day / Next Day',true),
+('near_ruwa_norton','Ruwa','Norton','nearby_intercity',5,'Same Day / Next Day',true),
+('medium_harare_marondera','Harare','Marondera','nearby_intercity',20,'1-2 Days',true),
+('medium_harare_bindura','Harare','Bindura','nearby_intercity',20,'1-2 Days',true),
+('medium_harare_mazowe','Harare','Mazowe','nearby_intercity',20,'1-2 Days',true),
+('medium_harare_shamva','Harare','Shamva','nearby_intercity',20,'1-2 Days',true),
+('medium_harare_murehwa','Harare','Murehwa','nearby_intercity',20,'1-2 Days',true),
+('medium_harare_chegutu','Harare','Chegutu','nearby_intercity',20,'1-2 Days',true),
+('medium_chitungwiza_marondera','Chitungwiza','Marondera','nearby_intercity',20,'1-2 Days',true),
+('medium_chitungwiza_bindura','Chitungwiza','Bindura','nearby_intercity',20,'1-2 Days',true),
+('medium_chitungwiza_mazowe','Chitungwiza','Mazowe','nearby_intercity',20,'1-2 Days',true),
+('medium_chitungwiza_shamva','Chitungwiza','Shamva','nearby_intercity',20,'1-2 Days',true),
+('medium_chitungwiza_murehwa','Chitungwiza','Murehwa','nearby_intercity',20,'1-2 Days',true),
+('medium_chitungwiza_chegutu','Chitungwiza','Chegutu','nearby_intercity',20,'1-2 Days',true),
+('medium_ruwa_marondera','Ruwa','Marondera','nearby_intercity',20,'1-2 Days',true),
+('medium_ruwa_bindura','Ruwa','Bindura','nearby_intercity',20,'1-2 Days',true),
+('medium_ruwa_mazowe','Ruwa','Mazowe','nearby_intercity',20,'1-2 Days',true),
+('medium_ruwa_shamva','Ruwa','Shamva','nearby_intercity',20,'1-2 Days',true),
+('medium_ruwa_murehwa','Ruwa','Murehwa','nearby_intercity',20,'1-2 Days',true),
+('medium_ruwa_chegutu','Ruwa','Chegutu','nearby_intercity',20,'1-2 Days',true),
+('medium_norton_marondera','Norton','Marondera','nearby_intercity',20,'1-2 Days',true),
+('medium_norton_bindura','Norton','Bindura','nearby_intercity',20,'1-2 Days',true),
+('medium_norton_mazowe','Norton','Mazowe','nearby_intercity',20,'1-2 Days',true),
+('medium_norton_shamva','Norton','Shamva','nearby_intercity',20,'1-2 Days',true),
+('medium_norton_murehwa','Norton','Murehwa','nearby_intercity',20,'1-2 Days',true),
+('medium_norton_chegutu','Norton','Chegutu','nearby_intercity',20,'1-2 Days',true);
 
 create or replace function public.calculate_delivery_fee(
  p_seller_town text,p_seller_suburb text,p_buyer_town text,p_buyer_suburb text,p_collection boolean default false
-) returns table(delivery_fee numeric,estimated_time text,fee_rule text)
-language plpgsql stable security definer set search_path='' as $$
-declare v_fee public.delivery_fees%rowtype; v_from text:=lower(trim(coalesce(p_seller_town,''))); v_to text:=lower(trim(coalesce(p_buyer_town,'')));
+)
+returns table(delivery_fee numeric,estimated_time text,fee_rule text)
+language plpgsql stable security definer set search_path=''
+as $function$
+declare
+ v_from text:=lower(trim(coalesce(p_seller_town,'')));
+ v_to text:=lower(trim(coalesce(p_buyer_town,'')));
+ v_s_sub text:=lower(trim(coalesce(p_seller_suburb,'')));
+ v_b_sub text:=lower(trim(coalesce(p_buyer_suburb,'')));
+ v_fee numeric; v_days text; v_label text;
+ v_nearby text[]:=array['harare','chitungwiza','ruwa','norton'];
+ v_medium text[]:=array['marondera','bindura','mazowe','shamva','murehwa','chegutu'];
 begin
- if p_collection then
-  select * into v_fee from public.delivery_fees where fee_code='collection' and is_active;
- elsif v_from=v_to and v_from<>'' and lower(trim(coalesce(p_seller_suburb,'')))=lower(trim(coalesce(p_buyer_suburb,''))) and trim(coalesce(p_seller_suburb,''))<>'' then
-  select * into v_fee from public.delivery_fees where fee_code='same_suburb' and is_active;
- elsif v_from=v_to and v_from<>'' then
-  select * into v_fee from public.delivery_fees where fee_code='same_town' and is_active;
- else
-  select * into v_fee from public.delivery_fees where is_active and fee_type='nearby_intercity'
-   and ((lower(origin_town)=v_from and lower(destination_town)=v_to) or (lower(origin_town)=v_to and lower(destination_town)=v_from))
-   order by id limit 1;
-  if not found then select * into v_fee from public.delivery_fees where fee_code='default_far' and is_active; end if;
+ if coalesce(p_collection,false) then v_fee:=0;v_days:='Collection';v_label:='Collection from shop';
+ elsif v_from=v_to and v_from<>'' and v_s_sub<>'' and v_s_sub=v_b_sub then v_fee:=2;v_days:='Same Day';v_label:='Same suburb';
+ elsif v_from=v_to and v_from<>'' then v_fee:=3;v_days:='Same Day / Next Day';v_label:='Same town';
+ elsif v_from=any(v_nearby) and v_to=any(v_nearby) then v_fee:=5;v_days:='Same Day / Next Day';v_label:='Harare nearby';
+ elsif (v_from=any(v_nearby) and v_to=any(v_medium)) or (v_from=any(v_medium) and v_to=any(v_nearby)) then v_fee:=20;v_days:='1-2 Days';v_label:='Medium town';
+ else v_fee:=30;v_days:='2-4 Days';v_label:='Far town nationwide';
  end if;
- if not found then raise exception 'Delivery fee rule is not configured.'; end if;
- return query select v_fee.amount,v_fee.estimated_time,v_fee.fee_code;
-end; $$;
-revoke all on function public.calculate_delivery_fee(text,text,text,text,boolean) from public;
+ return query select v_fee,v_days,v_label;
+end;$function$;
 grant execute on function public.calculate_delivery_fee(text,text,text,text,boolean) to anon,authenticated;
