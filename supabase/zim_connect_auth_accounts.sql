@@ -2,7 +2,9 @@
 -- Safe to re-run. Existing orders, payments and product tables are not altered.
 
 alter table public.profiles
-  add column if not exists role text not null default 'buyer';
+  add column if not exists role text not null default 'buyer',
+  add column if not exists town text,
+  add column if not exists suburb text;
 
 create table if not exists public.shops (
   user_id uuid primary key references public.profiles(id) on delete cascade,
@@ -19,9 +21,9 @@ alter table public.shops enable row level security;
 drop policy if exists "Sellers can view own shop" on public.shops;
 create policy "Sellers can view own shop" on public.shops for select to authenticated using (user_id = (select auth.uid()));
 drop policy if exists "Sellers can create own shop" on public.shops;
-create policy "Sellers can create own shop" on public.shops for insert to authenticated with check (user_id = (select auth.uid()));
+create policy "Sellers can create own shop" on public.shops for insert to authenticated with check (user_id = (select auth.uid()) and exists (select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='seller'));
 drop policy if exists "Sellers can update own shop" on public.shops;
-create policy "Sellers can update own shop" on public.shops for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create policy "Sellers can update own shop" on public.shops for update to authenticated using (user_id = (select auth.uid()) and exists (select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='seller')) with check (user_id = (select auth.uid()) and exists (select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='seller'));
 drop policy if exists "Admins can manage shops" on public.shops;
 create policy "Admins can manage shops" on public.shops for all to authenticated using (private.is_admin()) with check (private.is_admin());
 
@@ -69,8 +71,8 @@ begin
   v_phone := nullif(trim(new.raw_user_meta_data->>'whatsapp'),'');
   v_town := nullif(trim(new.raw_user_meta_data->>'town'),'');
   v_suburb := nullif(trim(new.raw_user_meta_data->>'suburb'),'');
-  insert into public.profiles(id, full_name, account_type, role, whatsapp, country)
-  values (new.id, v_name, v_role, v_role, v_phone, 'Zimbabwe')
+  insert into public.profiles(id, full_name, account_type, role, whatsapp, country, town, suburb)
+  values (new.id, v_name, v_role, v_role, v_phone, 'Zimbabwe', v_town, v_suburb)
   on conflict (id) do nothing;
 
   if v_role = 'seller' then
