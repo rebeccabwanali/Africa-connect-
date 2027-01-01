@@ -216,28 +216,7 @@ async function loadAdminSubscriptions(){
  const {data,error}=await client.from('subscriptions').select('id,user_id,amount_usd,payment_reference,proof_url,created_at').eq('status','pending').order('created_at',{ascending:true});
  if(error){box.textContent='Could not load requests: '+error.message;return}
  if(!data?.length){box.textContent='No pending Pro payments.';return}
- box.innerHTML=data.map(x=>'<div style="border:1px solid #ddd;border-radius:9px;padding:12px;margin:8px 0"><b>
- const names=['profiles','products','orders','order_disputes','product_reviews'];
- const counts=await Promise.all(names.map(async name=>{const {count,error}=await client.from(name).select('*',{count:'exact',head:true});return {name,count,error}}));
- const labels={profiles:'Registered accounts',products:'Products listed',orders:'Orders placed',order_disputes:'Support cases',product_reviews:'Customer reviews'};
- el('adminStats').innerHTML=counts.map(x=>'<div style="display:inline-block;background:#f2f6ec;border-radius:8px;padding:12px;margin:4px"><b>'+ (x.error?'—':x.count) +'</b><div class="muted">'+labels[x.name]+'</div></div>').join('')+(counts.some(x=>x.error)?'<p class="muted">Some totals could not be loaded due to access permissions.</p>':'');
-}
-
-async function loadAdminDisputes(){
- const box=el('adminDisputeList');if(!box)return;
- const {data,error}=await client.from('order_disputes').select('id,order_id,reason,details,status,admin_response,created_at').in('status',['open','investigating']).order('created_at',{ascending:true});
- if(error){box.textContent='Could not load disputes: '+error.message;return}
- box.innerHTML=data?.length?data.map(d=>'<div style="border:1px solid #ddd;padding:12px;border-radius:9px;margin:8px 0"><b>'+safe(d.reason.replaceAll('_',' '))+'</b> · '+safe(d.status)+'<div class="muted">Order: '+safe(d.order_id)+'</div><p>'+safe(d.details)+'</p><input data-admin-response="'+safe(d.id)+'" placeholder="Admin response"><div class="actions"><button data-dispute-status="investigating" data-id="'+safe(d.id)+'">Investigating</button><button class="dark" data-dispute-status="resolved" data-id="'+safe(d.id)+'">Resolve</button><button data-dispute-status="rejected" data-id="'+safe(d.id)+'">Reject</button></div></div>').join(''):'No open disputes.';
- box.querySelectorAll('[data-dispute-status]').forEach(b=>b.addEventListener('click',async()=>{
-  const response=box.querySelector('[data-admin-response="'+b.dataset.id+'"]').value;
-  const {error}=await client.rpc('admin_update_dispute',{p_dispute_id:b.dataset.id,p_status:b.dataset.disputeStatus,p_response:response});
-  if(error)alert(error.message);else{alert('Dispute updated.');loadAdminDisputes();loadReviewSupport()}
- }));
-}
-
-function drawFilters(){el('filters').innerHTML=categories.map(c=>'<button class="chip '+(selected===c?'active':'')+'" onclick="selected=\''+c+'\';drawFilters();render()">'+c+'</button>').join('')}function drawServiceFilters(){el('serviceCategories').innerHTML=serviceCategories.map(c=>'<button class="chip '+(selectedService===c?'active':'')+'" onclick="selectedService=\''+c+'\';drawServiceFilters();renderServices()">'+c+'</button>').join('');el('serviceTownFilter').innerHTML=['All towns',...towns].map(t=>'<option>'+t+'</option>').join('')}
-client.auth.onAuthStateChange(()=>setTimeout(loadUser,0));drawFilters();drawServiceFilters();updateCartCount();loadUser().then(loadProducts);
-</script></body></html>+safe(x.amount_usd)+' Pro · EcoCash</b><div class="muted">Account: '+safe(x.user_id)+'</div><div class="muted">Reference: '+safe(x.payment_reference||'Not supplied')+'</div><div class="muted">Submitted: '+new Date(x.created_at).toLocaleString()+'</div>'+(x.proof_url?'<a href="'+safe(x.proof_url)+'" target="_blank" rel="noopener">View payment proof</a>':'')+'<div class="field"><label>Admin note</label><input id="subNote_'+safe(x.id)+'" placeholder="Optional note"></div><div class="actions"><button class="dark" onclick="reviewProSubscription(\''+safe(x.id)+'\',true)">Approve · activate 30 days</button><button onclick="reviewProSubscription(\''+safe(x.id)+'\',false)">Reject</button></div></div>').join('');
+ box.innerHTML=data.map(x=>`<div style="border:1px solid #ddd;border-radius:9px;padding:12px;margin:8px 0"><b>$${safe(x.amount_usd)} Pro · EcoCash</b><div class="muted">Account: ${safe(x.user_id)}</div><div class="muted">Reference: ${safe(x.payment_reference||'Not supplied')}</div><div class="muted">Submitted: ${new Date(x.created_at).toLocaleString()}</div>${x.proof_url?`<a href="${safe(x.proof_url)}" target="_blank" rel="noopener">View payment proof</a>`:''}<div class="field"><label>Admin note</label><input id="subNote_${safe(x.id)}" placeholder="Optional note"></div><div class="actions"><button class="dark" onclick="reviewProSubscription('${safe(x.id)}',true)">Approve · activate 30 days</button><button onclick="reviewProSubscription('${safe(x.id)}',false)">Reject</button></div></div>`).join('');
 }
 async function reviewProSubscription(id,approve){
  const note=el('subNote_'+id)?.value.trim()||null;
@@ -247,7 +226,6 @@ async function reviewProSubscription(id,approve){
  alert(approve?'Pro subscription activated for 30 days.':'Payment request rejected.');
  await loadAdminSubscriptions();await loadSubscription();
 }
-
 async function loadAdminOverview(){
  const names=['profiles','products','orders','order_disputes','product_reviews'];
  const counts=await Promise.all(names.map(async name=>{const {count,error}=await client.from(name).select('*',{count:'exact',head:true});return {name,count,error}}));
