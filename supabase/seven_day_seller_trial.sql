@@ -254,3 +254,41 @@ begin
   where provider_id = v_req.seller_id;
 end;
 $function$;
+
+-- Hide products and services from public browsing when the seller's trial or
+-- paid subscription has ended. Owners and administrators retain access.
+drop policy if exists "public sees active verified products" on public.products;
+create policy "public sees active verified products" on public.products
+for select to anon, authenticated
+using (
+  (
+    is_active = true
+    and private.seller_access_active(seller_id)
+    and exists (
+      select 1 from public.profiles p
+      where p.id = products.seller_id
+        and p.verification_status = 'approved'
+        and p.is_banned = false
+    )
+  )
+  or seller_id = (select auth.uid())
+  or private.is_admin()
+);
+
+drop policy if exists "public sees active verified services" on public.services;
+create policy "public sees active verified services" on public.services
+for select to anon, authenticated
+using (
+  (
+    is_active = true
+    and private.seller_access_active(provider_id)
+    and exists (
+      select 1 from public.profiles p
+      where p.id = services.provider_id
+        and p.verification_status = 'approved'
+        and p.is_banned = false
+    )
+  )
+  or provider_id = (select auth.uid())
+  or private.is_admin()
+);
