@@ -182,3 +182,24 @@ begin
   return new;
 end;
 $function$;
+
+-- Prevent ordinary users from extending or resetting their own trial.
+create or replace function private.guard_profile_trial_fields()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public, private
+as $$
+begin
+  if not private.is_admin() then
+    new.trial_started_at := old.trial_started_at;
+    new.trial_ends_at := old.trial_ends_at;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_guard_profile_trial_fields on public.profiles;
+create trigger trg_guard_profile_trial_fields
+before update on public.profiles
+for each row execute function private.guard_profile_trial_fields();
