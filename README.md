@@ -42,3 +42,15 @@ The website uses the Supabase browser client with a publishable/anon key only. N
 6. Sign in and confirm the existing account/dashboard and product listing still work.
 
 Do not treat the Phase 1 service forms as live submissions yet.
+
+
+## Phase 2 — subscriptions
+
+- Added the `subscriptions` table with row-level security.
+- Pro is USD $10 for 30 days, activated only after an administrator approves the EcoCash payment reference.
+- Free product accounts are limited by a database trigger to five active products.
+- Seller dashboard displays the current plan, pending payment state, or remaining Pro days.
+- Admin dashboard includes pending Pro payment approvals and rejections.
+- EcoCash receiving number is intentionally not hardcoded; add the confirmed number before inviting sellers to pay.
+- Service-provider listing limits will be enforced when service profiles are connected to the database.
+- No new Cloudflare environment variables are required.
