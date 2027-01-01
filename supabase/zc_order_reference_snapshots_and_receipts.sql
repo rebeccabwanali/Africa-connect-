@@ -129,8 +129,10 @@ begin
  min(coalesce(p.seller_shop_name,p.seller_name)),min(p.seller_suburb)
  into v_count,v_seller,v_currency,v_subtotal,v_seller_name,v_seller_suburb
  from unnest(p_product_ids,p_quantities) x(pid,qty) join public.products p on p.id=x.pid
- where p.is_active=true and (p.selling_type<>'bulk' or x.qty>=coalesce(p.minimum_order_quantity,1));
- if v_count<>array_length(p_product_ids,1) then raise exception 'Product unavailable or bulk minimum order quantity not met.'; end if;
+ where p.is_active=true
+ and (private.is_admin() or (private.seller_access_active(p.seller_id) and exists(select 1 from public.profiles pr where pr.id=p.seller_id and pr.verification_status='approved' and pr.is_banned=false)))
+ and (p.selling_type<>'bulk' or x.qty>=coalesce(p.minimum_order_quantity,1));
+ if v_count<>array_length(p_product_ids,1) then raise exception 'Product unavailable, seller access expired, or bulk minimum order quantity not met.'; end if;
  if (select count(distinct p.seller_id) from unnest(p_product_ids) x(pid) join public.products p on p.id=x.pid where p.is_active=true)<>1 then raise exception 'Please checkout products from one seller at a time.'; end if;
  if (select count(distinct p.currency) from unnest(p_product_ids) x(pid) join public.products p on p.id=x.pid where p.is_active=true)<>1 then raise exception 'Please checkout products in the same currency.'; end if;
  v_total:=v_subtotal+p_delivery_fee;
@@ -347,3 +349,8 @@ begin
  insert into public.order_tracking_events(order_id,status,location,note,created_by)
  values(p_order_id,p_status,nullif(trim(coalesce(p_location,'')),''),nullif(trim(coalesce(p_note,'')),''),auth.uid());
 end; $$;
+
+revoke all on function private.fill_order_delivery_snapshot() from public,anon,authenticated;
+revoke all on function private.order_status_event() from public,anon,authenticated;
+revoke all on function private.order_event_notify() from public,anon,authenticated;
+revoke all on function private.notify_seller_order_item_snapshot() from public,anon,authenticated;
