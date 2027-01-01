@@ -123,6 +123,7 @@ drop trigger if exists protect_verification_decision on public.seller_verificati
 create trigger protect_verification_decision before update on public.seller_verification_requests
 for each row execute function public.protect_verification_decision();
 revoke all on function public.protect_verification_decision() from public,anon,authenticated;
+revoke all on function public.protect_verification_decision() from public,anon,authenticated;
 
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values('seller-documents','seller-documents',false,10485760,array['image/jpeg','image/png','image/webp','application/pdf'])
