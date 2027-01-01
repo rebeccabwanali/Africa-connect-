@@ -203,3 +203,54 @@ drop trigger if exists trg_guard_profile_trial_fields on public.profiles;
 create trigger trg_guard_profile_trial_fields
 before update on public.profiles
 for each row execute function private.guard_profile_trial_fields();
+
+-- Start the free week when the seller/provider is approved, not while waiting
+-- for the administrator to review their ID and selfie.
+create or replace function public.review_seller_verification(
+  p_request_id uuid,
+  p_decision text,
+  p_admin_note text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public, private
+as $function$
+declare
+  v_req public.seller_verification_requests%rowtype;
+begin
+  if not private.is_admin() then raise exception 'Administrator access required'; end if;
+  if p_decision not in ('approved','rejected') then raise exception 'Invalid decision'; end if;
+
+  select * into v_req
+  from public.seller_verification_requests
+  where id = p_request_id
+  for update;
+
+  if not found then raise exception 'Application not found'; end if;
+
+  update public.seller_verification_requests
+  set status = p_decision,
+      admin_note = nullif(trim(coalesce(p_admin_note,'')),''),
+      reviewed_at = now()
+  where id = p_request_id;
+
+  update public.profiles
+  set verification_status = p_decision,
+      is_verified = (p_decision = 'approved'),
+      rejection_reason = case when p_decision = 'rejected' then nullif(trim(coalesce(p_admin_note,'')),'') else null end,
+      role = case when p_decision = 'approved' then v_req.requested_role else role end,
+      trial_started_at = case when p_decision = 'approved' and verification_status is distinct from 'approved' then now() else trial_started_at end,
+      trial_ends_at = case when p_decision = 'approved' and verification_status is distinct from 'approved' then now() + interval '7 days' else trial_ends_at end
+  where id = v_req.seller_id;
+
+  update public.products
+  set seller_verified = (p_decision = 'approved'),
+      is_active = case when p_decision = 'approved' then is_active else false end
+  where seller_id = v_req.seller_id;
+
+  update public.services
+  set is_active = case when p_decision = 'approved' then is_active else false end
+  where provider_id = v_req.seller_id;
+end;
+$function$;
