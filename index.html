@@ -112,14 +112,14 @@ async function placeOrder(){
 async function loadOrders(){
  if(!currentUser)return;
  const [s,b]=await Promise.all([
-  client.from('orders').select('id,order_number,buyer_name,buyer_phone,delivery_address,delivery_city,delivery_country,subtotal,delivery_fee,total,currency,order_status,payment_status,delivery_quote_status,courier_name,tracking_number,estimated_delivery').eq('seller_id',currentUser.id).order('created_at',{ascending:false}).limit(30),
+  client.from('orders').select('id,order_number,buyer_name,buyer_phone,delivery_address,delivery_city,delivery_country,subtotal,delivery_fee,total,currency,payment_method,payment_status,order_status,created_at,delivery_quote_status,courier_name,tracking_number,estimated_delivery').eq('seller_id',currentUser.id).order('created_at',{ascending:false}).limit(30),
   client.from('orders').select('id,order_number,subtotal,delivery_fee,total,currency,order_status,payment_status,delivery_quote_status,courier_name,tracking_number,estimated_delivery').eq('buyer_id',currentUser.id).order('created_at',{ascending:false}).limit(30)
  ]);
  el('sellerOrders').innerHTML=s.error?'Could not load orders: '+safe(s.error.message):s.data?.length?s.data.map(o=>{
   const quote=o.delivery_quote_status||'awaiting_quote';
   const quoteBox=quote==='awaiting_quote'?'<div class="field"><label>Delivery fee ('+safe(o.currency)+')</label><input id="deliveryQuote_'+safe(o.id)+'" type="number" min="0" step="0.01" placeholder="Enter courier fee"></div><button class="dark" onclick="submitDeliveryQuote(\''+safe(o.id)+'\')">Send delivery quote</button>':'<div class="muted">Delivery quote: '+safe(o.currency)+' '+Number(o.delivery_fee||0).toLocaleString()+' · '+safe(quote)+'</div>';
   const track=quote==='approved'?'<div class="field"><label>Delivery status</label><select id="trackStatus_'+safe(o.id)+'"><option value="accepted">Order accepted</option><option value="processing">Preparing order</option><option value="shipped">Dispatched / shipped</option><option value="delivered">Delivered</option></select></div><div class="field"><label>Courier / delivery company</label><input id="courier_'+safe(o.id)+'" value="'+safe(o.courier_name||'')+'" placeholder="Courier name"></div><div class="field"><label>Tracking number</label><input id="tracking_'+safe(o.id)+'" value="'+safe(o.tracking_number||'')+'" placeholder="Tracking code"></div><div class="field"><label>Estimated delivery</label><input id="eta_'+safe(o.id)+'" type="date" value="'+safe(o.estimated_delivery||'')+'"></div><div class="field"><label>Current location (optional)</label><input id="location_'+safe(o.id)+'" placeholder="e.g. Harare sorting centre"></div><div class="field"><label>Update note (optional)</label><input id="trackNote_'+safe(o.id)+'" placeholder="Package received by courier"></div><button class="dark" onclick="saveTracking(\''+safe(o.id)+'\')">Save tracking update</button>':'<div class="muted">Tracking updates unlock after the buyer approves the delivery fee.</div>';
-  return '<div style="border:1px solid #ddd;border-radius:10px;padding:12px;margin:8px 0"><b>'+safe(o.order_number)+'</b> · '+safe(o.buyer_name)+'<div class="muted">'+safe(o.buyer_phone)+' · '+safe(o.delivery_address)+', '+safe(o.delivery_city)+', '+safe(o.delivery_country)+'</div><div>Products: '+safe(o.currency)+' '+Number(o.subtotal||0).toLocaleString()+'</div>'+quoteBox+'<b>Total: '+safe(o.currency)+' '+Number(o.total||0).toLocaleString()+'</b><div class="muted">Payment: '+safe(o.payment_status)+' · Order: '+safe(o.order_status)+'</div><div class="muted">Courier: '+safe(o.courier_name||'Not set')+' · Tracking: '+safe(o.tracking_number||'Not set')+'</div>'+track+'</div>';
+  return '<div style="border:1px solid #ddd;border-radius:10px;padding:12px;margin:8px 0"><b>'+safe(o.order_number)+'</b> · '+safe(o.buyer_name)+'<div class="muted">Placed: '+new Date(o.created_at).toLocaleString()+'</div><div class="muted">'+safe(o.buyer_phone)+' · '+safe(o.delivery_address)+', '+safe(o.delivery_city)+', '+safe(o.delivery_country)+'</div><div>Products: '+safe(o.currency)+' '+Number(o.subtotal||0).toLocaleString()+'</div>'+quoteBox+'<b>Total: '+safe(o.currency)+' '+Number(o.total||0).toLocaleString()+'</b><div class="muted">Payment method: '+safe((o.payment_method||'').replaceAll('_',' '))+' · Payment: '+safe(o.payment_status)+' · Order: '+safe(o.order_status)+'</div><div class="muted">Courier: '+safe(o.courier_name||'Not set')+' · Tracking: '+safe(o.tracking_number||'Not set')+'</div>'+track+'</div>';
  }).join(''):'No customer orders yet.';
  el('buyerOrders').innerHTML=b.error?'Could not load purchases: '+safe(b.error.message):b.data?.length?await Promise.all(b.data.map(async o=>{
   const quote=o.delivery_quote_status||'awaiting_quote';
@@ -239,12 +239,33 @@ function openReportListing(type,id){if(!currentUser){openAuth();return}reportTar
 async function submitListingReport(){if(!currentUser||!reportTarget)return;const reason=el('reportReason').value,details=el('reportDetails').value.trim();el('reportStatus').textContent='Submitting…';const {error}=await client.from('marketplace_reports').insert({reporter_id:currentUser.id,listing_type:reportTarget.type,listing_id:reportTarget.id,reason,details});if(error){el('reportStatus').textContent='Could not submit: '+error.message;return}el('reportStatus').textContent='Report sent to the Zim Connect team.';reportTarget=null;setTimeout(closeAll,1000)}
 async function openAdminRoute(push=true){if(!currentUser){history.replaceState({},'','/');openAuth();return}const {data:ok,error}=await client.rpc('is_africa_connect_admin');if(error||ok!==true||profile?.is_admin!==true||profile?.role!=='admin'||currentUser.email?.toLowerCase()!=='rebeccabwanali9@gmail.com'){history.replaceState({},'','/');closeAll();alert('Administrator access only.');return}if(push&&location.pathname!=='/admin')history.pushState({},'','/admin');closeAll();el('adminPanel').classList.add('open');loadViewingAlertCount();showAdminTab('verification')}
 function closeAdminRoute(){el('adminPanel').classList.remove('open');if(location.pathname==='/admin')history.replaceState({},'','/')}
+async function loadAdminOrders(){
+ const box=el('adminTabContent');
+ const [orders,notes]=await Promise.all([
+  client.from('orders').select('id,order_number,buyer_name,buyer_email,buyer_phone,seller_id,delivery_address,delivery_city,delivery_country,subtotal,delivery_fee,total,currency,payment_method,payment_status,order_status,created_at,delivery_quote_status').order('created_at',{ascending:false}).limit(100),
+  client.from('user_notifications').select('id,title,message,is_read,created_at').eq('user_id',currentUser.id).order('created_at',{ascending:false}).limit(20)
+ ]);
+ if(orders.error){box.textContent='Could not load orders: '+safe(orders.error.message);return}
+ const rows=orders.data||[];
+ let html='<h3>All marketplace orders</h3>';
+ html+=rows.length?rows.map(o=>'<div class="service-card" style="margin:10px 0"><b>'+safe(o.order_number)+'</b><div class="muted">Placed: '+new Date(o.created_at).toLocaleString()+'</div><div>Buyer: '+safe(o.buyer_name)+' · '+safe(o.buyer_phone)+' · '+safe(o.buyer_email)+'</div><div>Seller account ID: '+safe(o.seller_id)+'</div><div>Delivery: '+safe(o.delivery_address)+', '+safe(o.delivery_city)+', '+safe(o.delivery_country)+'</div><div>Subtotal: '+safe(o.currency)+' '+Number(o.subtotal||0).toFixed(2)+' · Delivery: '+safe(o.currency)+' '+Number(o.delivery_fee||0).toFixed(2)+'</div><b>Total: '+safe(o.currency)+' '+Number(o.total||0).toFixed(2)+'</b><div>Payment method: '+safe((o.payment_method||'').replaceAll('_',' '))+' · Payment status: '+safe(o.payment_status)+'</div><div>Order status: '+safe(o.order_status)+' · Delivery quote: '+safe(o.delivery_quote_status)+'</div></div>').join(''):'<p>No orders have been placed yet.</p>';
+ html+='<h3>Administrator notifications</h3>';
+ html+=notes.error?'Notifications unavailable: '+safe(notes.error.message):(notes.data?.length?notes.data.map(n=>'<div class="service-card"><b>'+(n.is_read?'':'● ')+safe(n.title)+'</b><div>'+safe(n.message)+'</div><small class="muted">'+new Date(n.created_at).toLocaleString()+'</small>'+(n.is_read?'':' <button onclick="markAdminNotificationRead(\''+safe(n.id)+'\')">Mark read</button>')+'</div>').join(''):'No notifications yet.');
+ html+='<h3>Order disputes</h3>';
+ await loadAdminDisputes();
+ html+=el('adminDisputeList').innerHTML||'No disputes.';
+ box.innerHTML=html;
+}
+async function markAdminNotificationRead(id){
+ const {error}=await client.from('user_notifications').update({is_read:true}).eq('id',id).eq('user_id',currentUser.id);
+ if(error)alert('Could not mark notification read: '+error.message);else await loadAdminOrders();
+}
 async function showAdminTab(tab){
  const box=el('adminTabContent');box.textContent='Loading…';
  if(tab==='viewing'){await loadViewingAlerts('All');return}
  if(tab==='verification'){await loadAdminVerifications();box.innerHTML=el('adminVerificationList').innerHTML||'No pending applications.';return}
  if(tab==='subscriptions'){await loadAdminSubscriptions();box.innerHTML=el('adminSubscriptionList').innerHTML||'No pending subscriptions.';return}
- if(tab==='orders'){await loadAdminDisputes();box.innerHTML=el('adminDisputeList').innerHTML||'No orders or disputes.';return}
+ if(tab==='orders'){await loadAdminOrders();return}
  if(tab==='cars'||tab==='properties'){
   const {data,error}=await client.from(tab).select('*').order('created_at',{ascending:false}).limit(100);
   if(error){box.textContent=safe(error.message);return}
