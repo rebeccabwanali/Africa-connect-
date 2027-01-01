@@ -88,6 +88,7 @@ begin
   if v_email is null or not coalesce(v_verified,false) or v_admin_email is null or v_email<>v_admin_email then
     return jsonb_build_object('is_admin',false);
   end if;
+  perform set_config('app.zc_account_setup','on',true);
   update public.profiles set role='admin',is_admin=true,email_verified=true,can_buy=true,can_sell=true,account_type='both'
     where id=auth.uid();
   return jsonb_build_object('is_admin',true,'role','admin','can_buy',true,'can_sell',true);
@@ -111,6 +112,7 @@ begin
   if v_user.email_confirmed_at is null then raise exception 'Verify your email before choosing an account type'; end if;
   select lower(trim(admin_email)) into v_admin_email from public.admin_settings where id=true;
   if lower(v_user.email)=v_admin_email then
+    perform set_config('app.zc_account_setup','on',true);
     update public.profiles set role='admin',is_admin=true,email_verified=true,can_buy=true,can_sell=true,account_type='both'
       where id=v_user.id;
     return jsonb_build_object('role','admin','can_buy',true,'can_sell',true);
