@@ -60,6 +60,7 @@ set search_path = ''
 as $function$
 declare
   v_role text;
+  v_account_type text;
   v_name text;
   v_phone text;
   v_town text;
@@ -67,12 +68,17 @@ declare
   v_shop_name text;
 begin
   v_role := case when new.raw_user_meta_data->>'role' = 'seller' then 'seller' else 'buyer' end;
+  v_account_type := case
+    when new.raw_user_meta_data->>'account_type' = 'both' then 'both'
+    when v_role = 'seller' then 'seller'
+    else 'buyer'
+  end;
   v_name := coalesce(nullif(trim(new.raw_user_meta_data->>'full_name'),''), new.email);
   v_phone := nullif(trim(new.raw_user_meta_data->>'whatsapp'),'');
   v_town := nullif(trim(new.raw_user_meta_data->>'town'),'');
   v_suburb := nullif(trim(new.raw_user_meta_data->>'suburb'),'');
   insert into public.profiles(id, full_name, account_type, role, whatsapp, country, town, suburb)
-  values (new.id, v_name, v_role, v_role, v_phone, 'Zimbabwe', v_town, v_suburb)
+  values (new.id, v_name, v_account_type, v_role, v_phone, 'Zimbabwe', v_town, v_suburb)
   on conflict (id) do nothing;
 
   if v_role = 'seller' then
