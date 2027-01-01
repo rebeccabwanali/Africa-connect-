@@ -37,7 +37,24 @@ async function loadServiceAccount(){
  const q=await client.from('service_requests').select('*').eq('status','open').neq('customer_id',currentUser.id).order('created_at',{ascending:false}).limit(30);
  el('myServiceRequests').innerHTML=q.error?'Could not load customer requests: '+safe(q.error.message):(q.data?.length?q.data.map(x=>'<div style="border:1px solid #ddd;padding:10px;border-radius:9px;margin:7px 0"><b>'+safe(x.category)+'</b> · '+safe(x.town)+'<p>'+safe(x.job_description)+'</p><div class="field"><label>Your price offer (USD)</label><input id="offerPrice_'+safe(x.id)+'" type="number" min="0" step="0.01"></div><div class="field"><label>Message</label><input id="offerMessage_'+safe(x.id)+'" placeholder="What is included?"></div><button class="dark" onclick="sendServiceOffer(\''+safe(x.id)+'\')">Send price offer</button></div>').join(''):'No open customer requests right now.');
  const o=await client.from('service_offers').select('id,request_id,offer_price,message,status,created_at').eq('provider_id',currentUser.id).order('created_at',{ascending:false}).limit(30);
- el('myServiceOffers').innerHTML=o.error?'Could not load offers: '+safe(o.error.message):(o.data?.length?o.data.map(x=>'<div style="padding:8px;border-bottom:1px solid #ddd">Offer 
+ el('myServiceOffers').innerHTML=o.error?'Could not load offers: '+safe(o.error.message):(o.data?.length?o.data.map(x=>'<div style="padding:8px;border-bottom:1px solid #ddd">Offer $'+Number(x.offer_price).toFixed(2)+' · '+safe(x.status)+'<div>'+safe(x.message)+'</div></div>').join(''):'You have not sent any offers yet.');
+ await loadCustomerServiceRequests();
+}
+async function loadCustomerServiceRequests(){
+ const box=el('customerServiceRequests');if(!box)return;
+ const mine=await client.from('service_requests').select('*').eq('customer_id',currentUser.id).order('created_at',{ascending:false}).limit(20);
+ if(mine.error){box.textContent='Could not load your requests: '+mine.error.message;return}
+ if(!mine.data?.length){box.textContent='You have not requested a service yet.';return}
+ const cards=[];
+ for(const r of mine.data){
+  const offers=await client.from('service_offers').select('id,offer_price,message,status').eq('request_id',r.id).order('offer_price',{ascending:true});
+  let html='<div style="border:1px solid #ddd;padding:10px;border-radius:9px;margin:8px 0"><b>'+safe(r.category)+'</b> · '+safe(r.town)+' · '+safe(r.status)+'<p>'+safe(r.job_description)+'</p>';
+  if(offers.error)html+='Could not load offers: '+safe(offers.error.message);
+  else if(!offers.data?.length)html+='No price offers yet. Providers will appear here when they respond.';
+  else for(const x of offers.data){html+='<div style="border-top:1px solid #ddd;padding:8px 0"><b>$'+Number(x.offer_price).toFixed(2)+'</b> · '+safe(x.status)+'<div>'+safe(x.message)+'</div>';if(r.status==='open'&&x.status==='pending')html+='<button class="dark" onclick="acceptServiceOffer(\''+safe(r.id)+'\',\''+safe(x.id)+'\')">Accept this offer</button>';html+='</div>'}
+  html+='</div>';cards.push(html);
+ }
+ box.innerHTML=cards.join('');
 }
 async function acceptServiceOffer(requestId,offerId){const {error:chosenError}=await client.from('service_offers').update({status:'accepted'}).eq('id',offerId).eq('request_id',requestId);if(chosenError){alert('Could not accept offer: '+chosenError.message);return}const {error:otherError}=await client.from('service_offers').update({status:'rejected'}).eq('request_id',requestId).neq('id',offerId).eq('status','pending');if(otherError){alert('Offer accepted, but other offers could not be closed: '+otherError.message)}const {error:requestError}=await client.from('service_requests').update({status:'accepted'}).eq('id',requestId).eq('customer_id',currentUser.id);if(requestError)alert('Offer accepted but request status could not update: '+requestError.message);await loadServiceAccount()}
 async function toggleMyService(id,active){const {error}=await client.from('services').update({is_active:active,updated_at:new Date().toISOString()}).eq('id',id).eq('provider_id',currentUser.id);if(error)alert('Could not update listing: '+error.message);else{await loadServiceAccount();await renderServices()}}
