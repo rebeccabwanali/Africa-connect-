@@ -354,3 +354,56 @@ revoke all on function private.fill_order_delivery_snapshot() from public,anon,a
 revoke all on function private.order_status_event() from public,anon,authenticated;
 revoke all on function private.order_event_notify() from public,anon,authenticated;
 revoke all on function private.notify_seller_order_item_snapshot() from public,anon,authenticated;
+
+
+-- Remove legacy triggers so each order step produces one detailed notification.
+drop trigger if exists trg_notify_order_parties on public.orders;
+drop trigger if exists trg_notify_seller_order_item on public.order_items;
+revoke all on function public.notify_order_parties() from public,anon,authenticated;
+revoke all on function private.notify_seller_order_item() from public,anon,authenticated;
+
+-- Do not send an incomplete image-less order_placed event; the order-item snapshot
+-- trigger sends the buyer, seller and admin the full reference and first-photo thumbnail.
+create or replace function private.order_event_notify()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare
+ v_ref text; v_title text; v_photo text; v_buyer_town text; v_buyer_suburb text; v_city text; v_country text;
+ v_status text; v_buyer uuid; v_seller uuid; v_rider uuid; v_buyer_name text; v_buyer_phone text; v_address text;
+ v_shop text; v_shop_suburb text; v_product_total numeric; v_currency text; v_selling_type text; v_qty integer; v_msg text;
+begin
+ select o.reference_number,o.buyer_town,o.buyer_suburb,o.delivery_city,o.delivery_country,o.buyer_id,o.seller_id,o.rider_id,o.buyer_name,o.buyer_phone,
+        o.delivery_address,o.seller_shop_name,o.seller_suburb,o.subtotal,o.currency
+ into v_ref,v_buyer_town,v_buyer_suburb,v_city,v_country,v_buyer,v_seller,v_rider,v_buyer_name,v_buyer_phone,
+      v_address,v_shop,v_shop_suburb,v_product_total,v_currency
+ from public.orders o where o.id=new.order_id;
+ select oi.product_title_snapshot,oi.product_photo_snapshot,oi.selling_type_snapshot,oi.quantity
+ into v_title,v_photo,v_selling_type,v_qty from public.order_items oi where oi.order_id=new.order_id order by oi.created_at limit 1;
+ v_status:=new.status;
+ v_msg:=v_ref||' '||replace(v_status,'_',' ')||'. Product: '||coalesce(v_title,'your order')||'.';
+ if v_status='delivery_fee_quoted' then v_msg:=v_ref||' Delivery quotation is ready. Review and approve the delivery fee before dispatch.'; end if;
+ if v_status='delivery_fee_paid' then v_msg:=v_ref||' Delivery fee confirmed by Zim Connect. Rider will collect your '||coalesce(v_title,'product')||' ('||coalesce(v_selling_type,'retail')||' x'||coalesce(v_qty,1)||'). Deliver to '||coalesce(v_buyer_suburb,v_buyer_town,v_city,'your address')||'.'; end if;
+ if v_status='delivery_fee_refunded' then v_msg:=v_ref||' Delivery fee refunded by Zim Connect.'; end if;
+ if v_status='delivered' then v_msg:=v_ref||' Did you receive this product? '||coalesce(v_title,'your product')||'. Open My Orders to confirm Yes or No and rate your experience.'; end if;
+ if v_buyer is not null then
+  insert into public.user_notifications(user_id,order_id,title,message,reference_number,image_url)
+  values(v_buyer,new.order_id,'Order update · '||v_ref,v_msg,v_ref,v_photo);
+ end if;
+ if v_seller is not null and exists(select 1 from public.orders o where o.id=new.order_id and o.admin_confirmed_at is not null) then
+  insert into public.user_notifications(user_id,order_id,title,message,reference_number,image_url)
+  values(v_seller,new.order_id,'Seller order update · '||v_ref,
+   case when v_status='delivery_fee_paid' then v_ref||' Delivery fee confirmed. Prepare '||coalesce(v_title,'product')||' ('||coalesce(v_selling_type,'retail')||' x'||coalesce(v_qty,1)||'). Buyer in '||coalesce(v_buyer_suburb,v_buyer_town,v_city,'Zimbabwe')||'. Rider coming to collect.'
+   when v_status='admin_confirmed' then v_ref||' Order confirmed. Prepare '||coalesce(v_title,'product')||' ('||coalesce(v_selling_type,'retail')||' x'||coalesce(v_qty,1)||').'
+   else v_msg end,v_ref,v_photo);
+ end if;
+ if v_rider is not null then
+  insert into public.user_notifications(user_id,order_id,title,message,reference_number,image_url)
+  values(v_rider,new.order_id,'Rider delivery · '||v_ref,
+   case when v_status='rider_assigned' then v_ref||' Collect from '||coalesce(v_shop,'seller')||' · '||coalesce(v_shop_suburb,'pickup suburb not set')||', deliver to '||coalesce(v_buyer_name,'buyer')||' '||coalesce(v_buyer_suburb,v_buyer_town,v_city,'')||' ['||coalesce(v_address,'')||'], '||coalesce(v_country,'Zimbabwe')||'. Collect '||coalesce(v_currency,'USD')||' '||coalesce(v_product_total,0)::text||' product price on delivery.'
+   else v_msg end,v_ref,v_photo);
+ end if;
+ if v_status in ('delivery_fee_paid','delivery_fee_refunded','buyer_confirmed_received','dispute') then
+  insert into public.user_notifications(user_id,order_id,title,message,reference_number,image_url)
+  select au.user_id,new.order_id,'Admin alert · '||v_ref,v_msg,v_ref,v_photo from public.admin_users au;
+ end if;
+ return new;
+end; $$;
