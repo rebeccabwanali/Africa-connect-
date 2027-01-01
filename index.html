@@ -310,9 +310,9 @@ async function showAdminTab(tab){
   box.innerHTML=(data||[]).map(x=>'<div class="service-card"><b>'+safe(x.make||x.title||'Listing')+'</b> · '+safe(x.status)+' · $'+Number(x.price_usd||0).toLocaleString()+(x.status==='pending'?'<p><button onclick="adminApproveVehicleListing(this.dataset.table,this.dataset.id)" data-table="'+tab+'" data-id="'+safe(x.id)+'">Approve</button> <button onclick="adminRejectVehicleListing(this.dataset.table,this.dataset.id)" data-table="'+tab+'" data-id="'+safe(x.id)+'">Reject</button></p>':'')+' <button onclick="adminDeleteVehicleListing(this.dataset.table,this.dataset.id)" data-table="'+tab+'" data-id="'+safe(x.id)+'">Delete</button></div>').join('')||'No listings.';return
  }
  if(tab==='sellers'){
-  const {data,error}=await client.from('profiles').select('id,full_name,whatsapp,role,verification_status,is_banned,created_at').in('role',['seller','provider']).order('created_at',{ascending:false});
+  const {data,error}=await client.from('profiles').select('id,full_name,whatsapp,role,verification_status,is_banned,created_at').in('role',['seller','provider','rider']).order('created_at',{ascending:false});
   if(error){box.textContent=safe(error.message);return}
-  box.innerHTML=(data||[]).map(x=>'<div class="service-card"><b>'+safe(x.full_name||'Seller')+'</b> · '+safe(x.role)+' · '+safe(x.verification_status)+' · '+safe(x.whatsapp||'')+'</div>').join('')||'No sellers yet.';return
+  box.innerHTML=(data||[]).map(x=>'<div class="service-card"><b>'+safe(x.full_name||'Seller')+'</b> · '+safe(x.role)+' · '+safe(x.verification_status)+' · '+safe(x.whatsapp||'')+(x.verification_status==='approved'&&!x.is_banned?(x.role==='rider'?'<button onclick="adminSetRiderRole(&quot;'+safe(x.id)+'&quot;,false)">Restore seller role</button>':'<button onclick="adminSetRiderRole(&quot;'+safe(x.id)+'&quot;,true)">Make rider</button>'):'')+'</div>').join('')||'No sellers or riders yet.';return
  }
  if(tab==='listings'){
   const {data,error}=await client.from('products').select('id,title,price,is_active,seller_name').order('created_at',{ascending:false}).limit(100);
@@ -327,6 +327,7 @@ async function showAdminTab(tab){
  box.textContent='Choose an administrator section.';
 }
 function filterAdminSellers(){const q=(el('adminSellerSearch')?.value||'').toLowerCase();document.querySelectorAll('#adminSellerRows .service-card').forEach(card=>card.style.display=card.dataset.search.includes(q)?'block':'none')}
+async function adminSetRiderRole(id,enabled){if(!confirm(enabled?'Make this approved account a rider?':'Restore this account to seller?'))return;const {error}=await client.from('profiles').update({role:enabled?'rider':'seller'}).eq('id',id);if(error){alert('Could not update rider role: '+error.message);return}showAdminTab('sellers')}
 async function adminBanSeller(id,ban){const {error}=await client.from('profiles').update({is_banned:ban,ban_reason:ban?(el('ban_'+id)?.value||''):null}).eq('id',id);if(error)alert(error.message);else showAdminTab('sellers')}
 async function adminRemoveVerified(id){const {error}=await client.from('profiles').update({verification_status:'rejected',is_verified:false,rejection_reason:'Verification removed by administrator'}).eq('id',id);if(error){alert(error.message);return}await client.from('products').update({is_active:false,seller_verified:false}).eq('seller_id',id);await client.from('services').update({is_active:false}).eq('provider_id',id);showAdminTab('sellers')}
 async function adminToggleListing(table,id,active){const {error}=await client.from(table).update({is_active:active}).eq('id',id);if(error)alert(error.message);else showAdminTab('listings')}
