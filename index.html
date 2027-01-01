@@ -99,7 +99,43 @@ function openCart(){
  el('cartItems').innerHTML=cart.length?cart.map(x=>'<div style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #ddd"><div><b>'+safe(x.title)+'</b><div class="muted">'+safe(x.currency)+' '+Number(x.price).toLocaleString()+' each</div></div><div><button onclick="changeQty(\''+safe(x.id)+'\',-1)">−</button> '+x.qty+' <button onclick="changeQty(\''+safe(x.id)+'\',1)">+</button></div></div>').join(''):'Your cart is empty.';
 }
 function changeQty(id,delta){const x=cart.find(i=>i.id===id);if(!x)return;x.qty+=delta;if(x.qty<1)cart=cart.filter(i=>i.id!==id);updateCartCount();openCart()}
-function getDeliveryFee(sellerTown,sellerSuburb,buyerTown,buyerSuburb,isCollection){if(isCollection)return {fee:0,days:"Collection",label:"Collection from shop"};const sTown=sellerTown.trim().toLowerCase(),bTown=buyerTown.trim().toLowerCase(),sSub=(sellerSuburb||"").trim().toLowerCase(),bSub=(buyerSuburb||"").trim().toLowerCase();if(sTown===bTown){if(sSub&&sSub===bSub)return {fee:2,days:"Same Day",label:"Same suburb"};return {fee:3,days:"Same Day / Next Day",label:"Same town"};}const harareNearby5=["harare","chitungwiza","ruwa","norton"],medium20=["marondera","bindura","mazowe","shamva","murehwa","chegutu"];if(harareNearby5.includes(sTown)&&harareNearby5.includes(bTown))return {fee:5,days:"Same Day / Next Day",label:"Harare nearby"};if((harareNearby5.includes(sTown)&&medium20.includes(bTown))||(medium20.includes(sTown)&&harareNearby5.includes(bTown)))return {fee:20,days:"1-2 Days",label:"Medium town"};return {fee:30,days:"2-4 Days",label:"Far town nationwide"};}
+// Zim Connect Delivery Fee - Nationwide Zimbabwe
+function getDeliveryFee(sellerTown, sellerSuburb, buyerTown, buyerSuburb, isCollection) {
+  if (isCollection) return { fee: 0, days: "Collection", label: "Collection from shop" };
+
+  const sTown = sellerTown.trim().toLowerCase();
+  const bTown = buyerTown.trim().toLowerCase();
+  const sSub = (sellerSuburb || "").trim().toLowerCase();
+  const bSub = (buyerSuburb || "").trim().toLowerCase();
+
+  // Same town
+  if (sTown === bTown) {
+    if (sSub && sSub === bSub) return { fee: 2, days: "Same Day", label: "Same suburb" };
+    return { fee: 3, days: "Same Day / Next Day", label: "Same town" };
+  }
+
+  const harareNearby5 = ["harare", "chitungwiza", "ruwa", "norton"];
+  const medium20 = ["marondera", "bindura", "mazowe", "shamva", "murehwa", "chegutu"];
+
+  // $5 - Harare, Chitungwiza, Ruwa, Norton between themselves
+  if (harareNearby5.includes(sTown) && harareNearby5.includes(bTown)) {
+    return { fee: 5, days: "Same Day / Next Day", label: "Harare nearby" };
+  }
+
+  // $20 - Marondera, Bindura, Mazowe, Shamva, Murehwa, Chegutu to/from Harare cluster
+  if (
+    (harareNearby5.includes(sTown) && medium20.includes(bTown)) ||
+    (medium20.includes(sTown) && harareNearby5.includes(bTown))
+  ) {
+    return { fee: 20, days: "1-2 Days", label: "Medium town" };
+  }
+
+  // $30 - All other far towns nationwide
+  // Bulawayo, Mutare, Gweru, Kwekwe, Kadoma, Chinhoyi, Masvingo,
+  // Victoria Falls, Hwange, Beitbridge, Kariba, Chipinge, Chiredzi, etc.
+  return { fee: 30, days: "2-4 Days", label: "Far town nationwide" };
+}
+
 function updateDeliveryFeeQuote(){const seller=cart[0]||{};const q=getDeliveryFee(seller.seller_town||seller.town||"Harare",seller.seller_suburb||"",el("deliveryCity").value,el("deliverySuburb").value,el("shopCollection").checked);el("deliveryFeeQuote").textContent="Delivery fee: $"+q.fee+" · "+q.label+" · "+q.days;window.zimConnectDeliveryQuote=q;}
 function openCheckout(){
  if(!currentUser){closeAll();openAuth();return}
