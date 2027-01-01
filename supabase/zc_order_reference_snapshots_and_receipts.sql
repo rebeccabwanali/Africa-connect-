@@ -164,6 +164,7 @@ begin
  if p_status='paid' and v_order.delivery_quote_status<>'approved' then raise exception 'Buyer must approve the delivery quote before Zim Connect confirms payment.'; end if;
  update public.orders set delivery_fee_status=p_status,
   delivery_fee_paid_at=case when p_status='paid' then now() else delivery_fee_paid_at end,
+  delivery_fee_paid_to_zim_connect_at=case when p_status='paid' then now() else delivery_fee_paid_to_zim_connect_at end,
   delivery_fee_refunded_at=case when p_status='refunded' then now() else delivery_fee_refunded_at end,
   delivery_fee_released_at=case when p_status='released' then now() else delivery_fee_released_at end,
   updated_at=now() where id=p_order_id;
