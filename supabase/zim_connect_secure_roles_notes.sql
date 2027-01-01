@@ -1,0 +1,6 @@
+-- Zim Connect secure Buyer / Seller / Both / Admin role migration.
+-- Applied to the production Supabase project. Admin email is maintained in
+-- public.admin_settings (id=true); never put it in browser JavaScript.
+-- See Supabase migration history for the complete executable migration:
+-- zim_connect_secure_admin_buyer_seller_both_roles
+-- preserve_both_role_on_signup
