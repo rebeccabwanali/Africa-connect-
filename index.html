@@ -341,17 +341,35 @@ async function submitProperty(){
  try{status.textContent='Uploading photos…';const photos=await uploadVehiclePhotos('propertyPhotos');const row={owner_id:currentUser.id,listing_type:el('propertyListing').value,property_type:el('propertyKind').value,title,bedrooms:Number(el('propertyBeds').value||0),bathrooms:Number(el('propertyBaths').value||0),price_usd:price,town:el('propertyPostTown').value,suburb:el('propertyPostSuburb').value.trim(),water:el('propertyWater').value,electricity:el('propertyElectricity').value,description:el('propertyDescription').value.trim(),photos,whatsapp:phone,owner_name:profile?.full_name||currentUser.email};const {error}=await client.from('properties').insert(row);if(error)throw error;status.textContent=isSiteAdmin()?'Your property is now published and marked Zim Connect Verified.':'Property submitted. It will appear after administrator approval.';await loadVehicles()}catch(e){status.textContent=e.message||'Could not submit property.'}
 }
 
-let viewingRows=[],viewingListing=null;
+let viewingListing=null;
 function openViewingRequest(type,id){
  if(!currentUser){openAuth();return}
- const rows=type==='car'?carRows:propertyRows, row=rows.find(x=>x.id===id); if(!row)return;
+ const rows=type==='car'?carRows:propertyRows,row=rows.find(x=>x.id===id);
+ if(!row)return;
  viewingListing={type,id};
- el('viewingListingSummary').textContent=(type==='car'?row.make+' '+row.model:row.title)+' · 
- const rows=table==='cars'?carRows:propertyRows,row=rows.find(x=>x.id===id);if(!row)return;
- const isCar=table==='cars',title=isCar?row.make+' '+row.model:row.title,photos=row.photos||[],phone=String(row.whatsapp||'').replaceAll(' ','').replaceAll('+','').replaceAll('-','');
+ el('viewingListingSummary').textContent=(type==='car'?row.make+' '+row.model:row.title)+' · '+(row.town||'')+' · '+(row.suburb||'');
+ el('viewBuyerName').value=profile?.full_name||currentUser.user_metadata?.full_name||'';
+ el('viewBuyerPhone').value=profile?.whatsapp||currentUser.user_metadata?.whatsapp||'';
+ el('viewDateTime').value='';el('viewMessage').value='';el('viewingRequestStatus').textContent='';
+ el('viewingRequestModal').classList.add('open');
+}
+async function submitViewingRequest(){
+ if(!currentUser||!viewingListing)return;
+ const buyerName=el('viewBuyerName').value.trim(),buyerPhone=el('viewBuyerPhone').value.trim(),when=el('viewDateTime').value;
+ if(!buyerName||!buyerPhone||!when){el('viewingRequestStatus').textContent='Please enter your name, WhatsApp number and preferred viewing date/time.';return}
+ const row=viewingListing.type==='car'?carRows.find(x=>x.id===viewingListing.id):propertyRows.find(x=>x.id===viewingListing.id);
+ const listingType=viewingListing.type==='car'?'car':(row?.listing_type==='For Rent'?'house_rent':'house_sale');
+ el('viewingRequestStatus').textContent='Sending request…';
+ const {error}=await client.from('viewing_requests').insert({buyer_id:currentUser.id,listing_type:listingType,listing_id:viewingListing.id,buyer_name:buyerName,buyer_whatsapp:buyerPhone,preferred_viewing_at:new Date(when).toISOString(),buyer_message:el('viewMessage').value.trim()});
+ el('viewingRequestStatus').textContent=error?'Could not send request: '+safe(error.message):'Request sent to Zim Connect Admin. We will contact you to arrange viewing.';
+ if(!error)setTimeout(closeAll,1800);
+}
+function openVehicleDetail(table,id){
+ const isCar=table==='cars',rows=isCar?carRows:propertyRows,row=rows.find(x=>x.id===id);
+ if(!row)return;
+ const title=isCar?row.make+' '+row.model:row.title,photos=row.photos||[],phone=String(row.whatsapp||'').replaceAll(' ','').replaceAll('+','').replaceAll('-','');
  const picture=photos.length?photos.map(u=>'<div class="pic"><img class="product-photo" src="'+safe(u)+'"></div>').join(''):'<div class="pic">'+(isCar?'🚗':'🏠')+'</div>';
- el('listingDetailContent').innerHTML='<h2>'+safe(title)+'</h2><div class="grid">'+picture+'</div><div class="price">$'+Number(row.price_usd).toLocaleString()+(row.listing_type==='For Rent'?'/month':'')+'</div><p>'+safe(row.description)+'</p><p>'+safe(row.town)+' · '+safe(row.suburb)+'</p>'+(isCar?'<p>'+row.year+' · '+Number(row.mileage_km).toLocaleString()+' km · '+safe(row.transmission)+' · '+safe(row.fuel)+' · '+safe(row.condition)+'</p>':'<p>'+row.bedrooms+' bedrooms · '+row.bathrooms+' bathrooms · Water: '+safe(row.water)+' · Electricity: '+safe(row.electricity)+'</p>')+'<p>Owner: '+safe(row.seller_name||row.owner_name||'Zim Connect member')+(row.is_admin_listing?'<span class="trust"> Zim Connect Verified</span>':(row.seller_verified||row.owner_verified)?'<span class="trust"> Verified</span>':'')+'</p><p class="muted">Joined '+(row.owner_joined_at?new Date(row.owner_joined_at).toLocaleDateString():'')+'</p><div class="actions"><a class="wa" target="_blank" rel="noopener" href="https://wa.me/'+phone+'">WhatsApp</a><a class="wa" href="tel:'+phone+'">Call</a><button onclick="openReportListing(\''+(isCar?'car':'property')+'\',\''+row.id+'\')">Report</button></div>';
- el('listingDetailContent').insertAdjacentHTML('beforeend','<button class="dark" onclick="openViewingRequest(\''+(isCar?'car':'house')+'\',\''+row.id+'\')">I Want To See This</button>');
+ el('listingDetailContent').innerHTML='<h2>'+safe(title)+'</h2><div class="grid">'+picture+'</div><div class="price">$'+Number(row.price_usd).toLocaleString()+(row.listing_type==='For Rent'?'/month':'')+'</div><p>'+safe(row.description)+'</p><p>'+safe(row.town)+' · '+safe(row.suburb)+'</p>'+(isCar?'<p>'+row.year+' · '+Number(row.mileage_km).toLocaleString()+' km · '+safe(row.transmission)+' · '+safe(row.fuel)+' · '+safe(row.condition)+'</p>':'<p>'+row.bedrooms+' bedrooms · '+row.bathrooms+' bathrooms · Water: '+safe(row.water)+' · Electricity: '+safe(row.electricity)+'</p>')+'<p>Owner: '+safe(row.seller_name||'Zim Connect member')+'</p><div class="actions"><a class="wa" target="_blank" rel="noopener" href="https://wa.me/'+phone+'">WhatsApp</a><a class="wa" href="tel:'+phone+'">Call</a><button onclick="openViewingRequest(\''+(isCar?'car':'house')+'\',\''+row.id+'\')">I Want To See This</button></div>';
  el('listingDetail').classList.add('open');
 }
 async function adminApproveVehicleListing(table,id){const {error}=await client.from(table).update({status:'active'}).eq('id',id);if(error){alert(error.message);return}showAdminTab(table);loadVehicles()}
