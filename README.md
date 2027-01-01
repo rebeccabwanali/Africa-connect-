@@ -1,29 +1,44 @@
-# Africa Connect
+# Zim Connect
 
-Africa Connect is a mobile-friendly marketplace for discovering products from African sellers and contacting sellers directly through WhatsApp.
+Zim Connect is a mobile-first Zimbabwe marketplace for products and local services.
 
-## Hosting
+## Phase 1: Rebrand and UI
 
-This repository is a static website and can be deployed with Cloudflare Pages.
+- Rebranded visible website content to Zim Connect
+- Zimbabwe-only location selectors and USD currency in the product listing UI
+- Deep green, gold, white and dark text theme
+- Navigation for Products, Services, Sell / Offer Service, My Orders and My Account
+- Separate Services section with Zimbabwe service categories, town filter, provider registration preview and service request preview
+
+The Phase 1 Services screens are UI previews only. Provider records and service requests are not yet connected to Supabase; these are planned for later phases.
+
+## Hosting: Cloudflare Pages
+
+This repository is a static website.
 
 - Framework preset: None
 - Build command: leave blank
-- Build output directory: `/` (if the Pages dashboard rejects `/`, use `.`)
+- Build output directory: `/` (if Cloudflare rejects it, use `.`)
 - Production branch: `main`
+- Root file: `index.html`
 
-The website uses the Supabase JavaScript client from jsDelivr and connects to the configured Africa Connect Supabase project. Never add a Supabase service-role key to this repository.
+If Cloudflare Pages is connected to this GitHub repository, a push to `main` should trigger a deployment automatically. Check **Workers & Pages → your Pages project → Deployments** and wait for the new production deployment to finish.
 
-## Features
+No build command or install command is required for this static HTML project.
 
-- Browse active product listings
-- Search and filter by category
-- Seller account registration and sign-in
-- Seller product publishing and seller dashboards
-- Private identity-document submissions and administrator-approved seller verification
-- Buyer-approved delivery fee quotes
-- Order delivery tracking with courier, tracking number, estimated delivery and status history
-- Buyer and seller order dashboards
+## Supabase
 
-## Important
+The website uses the Supabase browser client with a publishable/anon key only. Never place a Supabase service-role key in the frontend or GitHub repository.
 
-Before launch, test Supabase email confirmation, authentication, and row-level security policies. Keep the previous hosted site online until the Cloudflare deployment has been tested.
+**Phase 1 requires no Supabase SQL changes.** Existing authentication and product database connections are retained. New service data tables will be designed with Row Level Security before service registration is connected in a later phase.
+
+## Phase 1 test checklist
+
+1. Open the homepage and confirm the Zim Connect name and green/gold theme.
+2. Check the five navigation links on mobile and desktop.
+3. Open Products and check the category filters.
+4. Open Services and check service categories and town selector.
+5. Open Offer a Service and Request a Service to inspect the UI previews.
+6. Sign in and confirm the existing account/dashboard and product listing still work.
+
+Do not treat the Phase 1 service forms as live submissions yet.
