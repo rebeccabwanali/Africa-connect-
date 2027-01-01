@@ -340,14 +340,14 @@ async function loadNotifications(){
 async function loadReviewSupport(){if(!currentUser)return;const box=el('reviewSupport');if(!box)return;const {data,error}=await client.from('orders').select('id,order_number,order_status').or('buyer_id.eq.'+currentUser.id+',seller_id.eq.'+currentUser.id).order('created_at',{ascending:false}).limit(30);if(error){box.textContent='Could not load reviews and support: '+safe(error.message);return}box.innerHTML=(data||[]).map(o=>'<div class="service-card">'+safe(o.order_number||o.id)+' · '+safe(o.order_status)+'</div>').join('')||'No order history yet.'}
 async function sellerHasSellingAccess(){
  if(!currentUser||!profile)return false;
- if(currentUser.email?.toLowerCase()==='rebeccabwanali9@gmail.com'&&profile.is_admin===true&&profile.role==='admin')return true;
+ if(profile.is_admin===true&&profile.role==='admin')return true;
  if(profile.trial_ends_at&&new Date(profile.trial_ends_at)>new Date())return true;
  const {data,error}=await client.from('subscriptions').select('id').eq('user_id',currentUser.id).eq('status','active').gt('expires_at',new Date().toISOString()).limit(1);
  return !error&&!!data?.length;
 }
 async function loadSubscription(){
  const box=el('subscriptionCountdown');if(!box||!currentUser)return;
- if(currentUser.email?.toLowerCase()==='rebeccabwanali9@gmail.com'&&profile?.is_admin===true&&profile?.role==='admin'){
+ if(profile?.is_admin===true&&profile?.role==='admin'){
   box.textContent='Administrator account · unlimited free listings.';
   return;
  }
@@ -416,7 +416,7 @@ async function loadAdminDisputes(){
 async function openProductReviews(id,title){const {data,error}=await client.from('product_reviews').select('rating,review_text,created_at').eq('product_id',id).order('created_at',{ascending:false}).limit(30);el('reviewsHeading').textContent='Reviews · '+title;el('reviewsContent').innerHTML=error?safe(error.message):(data?.length?data.map(r=>'<p>★ '+r.rating+'/5 · '+safe(r.review_text||'No written comment')+'</p>').join(''):'No customer reviews yet.');el('reviewsModal').classList.add('open')}
 function openReportListing(type,id){if(!currentUser){openAuth();return}reportTarget={type,id};el('reportDetails').value='';el('reportStatus').textContent='';el('reportListing').classList.add('open')}
 async function submitListingReport(){if(!currentUser||!reportTarget)return;const reason=el('reportReason').value,details=el('reportDetails').value.trim();el('reportStatus').textContent='Submitting…';const {error}=await client.from('marketplace_reports').insert({reporter_id:currentUser.id,listing_type:reportTarget.type,listing_id:reportTarget.id,reason,details});if(error){el('reportStatus').textContent='Could not submit: '+error.message;return}el('reportStatus').textContent='Report sent to the Zim Connect team.';reportTarget=null;setTimeout(closeAll,1000)}
-async function openAdminRoute(push=true){if(!currentUser){history.replaceState({},'','/');openAuth();return}const {data:ok,error}=await client.rpc('is_africa_connect_admin');if(error||ok!==true||profile?.is_admin!==true||profile?.role!=='admin'||currentUser.email?.toLowerCase()!=='rebeccabwanali9@gmail.com'){history.replaceState({},'','/');closeAll();alert('Administrator access only.');return}if(push&&location.pathname!=='/admin')history.pushState({},'','/admin');closeAll();el('adminPanel').classList.add('open');loadViewingAlertCount();showAdminTab('verification')}
+async function openAdminRoute(push=true){if(!currentUser){history.replaceState({},'','/');openAuth();return}const {data:ok,error}=await client.rpc('is_africa_connect_admin');if(error||ok!==true||profile?.is_admin!==true||profile?.role!=='admin'){history.replaceState({},'','/');closeAll();alert('Administrator access only.');return}if(push&&location.pathname!=='/admin')history.pushState({},'','/admin');closeAll();el('adminPanel').classList.add('open');loadViewingAlertCount();showAdminTab('verification')}
 function closeAdminRoute(){el('adminPanel').classList.remove('open');if(location.pathname==='/admin')history.replaceState({},'','/')}
 async function loadAdminOrders(showArchived=false){
  const box=el('adminTabContent');
