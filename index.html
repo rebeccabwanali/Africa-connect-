@@ -369,4 +369,5 @@ async function markVehicleStatus(table,id,status){
  const {error}=await client.from(table).update({status}).eq('id',id).eq('owner_id',currentUser.id);
  if(error){alert(error.message);return}
  loadVehicleDashboard();loadVehicles();
-}</script></body></html>
+}setInterval(()=>{if(isSiteAdmin()&&el('adminPanel')?.classList.contains('open'))loadViewingAlertCount()},20000);
+</script></body></html>
