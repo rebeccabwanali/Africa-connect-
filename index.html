@@ -45,7 +45,7 @@ async function openDashboard(){
  el('profileStatus').textContent='';
  el('verifyLegalName').value=profile?.full_name||'';el('verificationStatus').textContent='Loading verification status…';loadVerificationStatus();el('sellerBadgeStatus').textContent=profile?.verification_status==='approved'?'✓ Your seller account is verified.':profile?.verification_status==='pending'?'Your verification is awaiting review.':'Your account is not verified yet.';[el('adminSubscriptions'),el('adminOverview'),el('adminVerification'),el('adminDisputes')].forEach(x=>{if(x)x.style.display='none'});
  loadSubscription();el('sellerStats').textContent='Loading your products…';
- el('myProducts').textContent='Loading…';loadVehicleDashboard();el('sellerOrders').textContent='Loading orders…';el('buyerOrders').textContent='Loading orders…';
+ el('myProducts').textContent='Loading…';loadVehicleDashboard();loadSellerViewingCount();el('sellerOrders').textContent='Loading orders…';el('buyerOrders').textContent='Loading orders…';
  const {data,error}=await client.from('products').select('*').eq('seller_id',currentUser.id).order('created_at',{ascending:false});
  if(error){el('myProducts').textContent='Could not load your products: '+error.message;return}
  const mine=data||[],active=mine.filter(p=>p.is_active);const {data:sellerOrderRows}=await client.from('orders').select('id,order_status').eq('seller_id',currentUser.id);const sellerOrders=sellerOrderRows||[],deliveredSales=sellerOrders.filter(o=>o.order_status==='delivered').length;
@@ -241,6 +241,7 @@ async function openAdminRoute(push=true){if(!currentUser){history.replaceState({
 function closeAdminRoute(){el('adminPanel').classList.remove('open');if(location.pathname==='/admin')history.replaceState({},'','/')}
 async function showAdminTab(tab){
  const box=el('adminTabContent');box.textContent='Loading…';
+ if(tab==='viewing'){await loadViewingAlerts('All');return}
  if(tab==='verification'){await loadAdminVerifications();box.innerHTML=el('adminVerificationList').innerHTML||'No pending applications.';return}
  if(tab==='subscriptions'){await loadAdminSubscriptions();box.innerHTML=el('adminSubscriptionList').innerHTML||'No pending subscriptions.';return}
  if(tab==='orders'){await loadAdminDisputes();box.innerHTML=el('adminDisputeList').innerHTML||'No orders or disputes.';return}
@@ -339,11 +340,18 @@ async function submitProperty(){
  if(!title||price<=0||!phone||!el('propertyPostSuburb').value.trim()||!el('propertyDescription').value.trim()){status.textContent='Complete all required property details.';return}
  try{status.textContent='Uploading photos…';const photos=await uploadVehiclePhotos('propertyPhotos');const row={owner_id:currentUser.id,listing_type:el('propertyListing').value,property_type:el('propertyKind').value,title,bedrooms:Number(el('propertyBeds').value||0),bathrooms:Number(el('propertyBaths').value||0),price_usd:price,town:el('propertyPostTown').value,suburb:el('propertyPostSuburb').value.trim(),water:el('propertyWater').value,electricity:el('propertyElectricity').value,description:el('propertyDescription').value.trim(),photos,whatsapp:phone,owner_name:profile?.full_name||currentUser.email};const {error}=await client.from('properties').insert(row);if(error)throw error;status.textContent=isSiteAdmin()?'Your property is now published and marked Zim Connect Verified.':'Property submitted. It will appear after administrator approval.';await loadVehicles()}catch(e){status.textContent=e.message||'Could not submit property.'}
 }
-async function openVehicleDetail(table,id){
+
+let viewingRows=[],viewingListing=null;
+function openViewingRequest(type,id){
+ if(!currentUser){openAuth();return}
+ const rows=type==='car'?carRows:propertyRows, row=rows.find(x=>x.id===id); if(!row)return;
+ viewingListing={type,id};
+ el('viewingListingSummary').textContent=(type==='car'?row.make+' '+row.model:row.title)+' · 
  const rows=table==='cars'?carRows:propertyRows,row=rows.find(x=>x.id===id);if(!row)return;
  const isCar=table==='cars',title=isCar?row.make+' '+row.model:row.title,photos=row.photos||[],phone=String(row.whatsapp||'').replaceAll(' ','').replaceAll('+','').replaceAll('-','');
  const picture=photos.length?photos.map(u=>'<div class="pic"><img class="product-photo" src="'+safe(u)+'"></div>').join(''):'<div class="pic">'+(isCar?'🚗':'🏠')+'</div>';
  el('listingDetailContent').innerHTML='<h2>'+safe(title)+'</h2><div class="grid">'+picture+'</div><div class="price">$'+Number(row.price_usd).toLocaleString()+(row.listing_type==='For Rent'?'/month':'')+'</div><p>'+safe(row.description)+'</p><p>'+safe(row.town)+' · '+safe(row.suburb)+'</p>'+(isCar?'<p>'+row.year+' · '+Number(row.mileage_km).toLocaleString()+' km · '+safe(row.transmission)+' · '+safe(row.fuel)+' · '+safe(row.condition)+'</p>':'<p>'+row.bedrooms+' bedrooms · '+row.bathrooms+' bathrooms · Water: '+safe(row.water)+' · Electricity: '+safe(row.electricity)+'</p>')+'<p>Owner: '+safe(row.seller_name||row.owner_name||'Zim Connect member')+(row.is_admin_listing?'<span class="trust"> Zim Connect Verified</span>':(row.seller_verified||row.owner_verified)?'<span class="trust"> Verified</span>':'')+'</p><p class="muted">Joined '+(row.owner_joined_at?new Date(row.owner_joined_at).toLocaleDateString():'')+'</p><div class="actions"><a class="wa" target="_blank" rel="noopener" href="https://wa.me/'+phone+'">WhatsApp</a><a class="wa" href="tel:'+phone+'">Call</a><button onclick="openReportListing(\''+(isCar?'car':'property')+'\',\''+row.id+'\')">Report</button></div>';
+ el('listingDetailContent').insertAdjacentHTML('beforeend','<button class="dark" onclick="openViewingRequest(\''+(isCar?'car':'house')+'\',\''+row.id+'\')">I Want To See This</button>');
  el('listingDetail').classList.add('open');
 }
 async function adminApproveVehicleListing(table,id){const {error}=await client.from(table).update({status:'active'}).eq('id',id);if(error){alert(error.message);return}showAdminTab(table);loadVehicles()}
