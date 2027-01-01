@@ -231,3 +231,31 @@ begin
  end if;
  return jsonb_build_object('role',p_role,'can_buy',(p_role in ('buyer','both')),'can_sell',(p_role in ('seller','both')));
 end; $$;
+
+-- Keep the email-confirmation trigger in sync with the resumable onboarding flag.
+create or replace function private.sync_zim_connect_email_verified()
+returns trigger language plpgsql security definer set search_path=''
+as $$
+declare v_admin_email text; v_verified boolean; v_is_admin boolean;
+begin
+ v_verified:=new.email_confirmed_at is not null;
+ select lower(trim(admin_email)) into v_admin_email from public.admin_settings where id=true;
+ v_is_admin:=v_verified and lower(new.email)=v_admin_email;
+ insert into public.profiles(id,full_name,email,email_verified,account_setup_completed,role,account_type,is_admin,can_buy,can_sell,whatsapp,country,town,suburb)
+ values(new.id,coalesce(nullif(trim(new.raw_user_meta_data->>'full_name'),''),new.email),lower(new.email),
+  v_verified,v_is_admin,case when v_is_admin then 'admin' else 'buyer' end,
+  case when v_is_admin then 'both' else 'buyer' end,v_is_admin,true,v_is_admin,
+  nullif(trim(new.raw_user_meta_data->>'whatsapp'),''),coalesce(new.raw_user_meta_data->>'country','Zimbabwe'),
+  nullif(trim(new.raw_user_meta_data->>'town'),''),nullif(trim(new.raw_user_meta_data->>'suburb'),''))
+ on conflict(id) do update set email=excluded.email,email_verified=excluded.email_verified,
+  account_setup_completed=case when excluded.is_admin then true else public.profiles.account_setup_completed end,
+  role=case when excluded.is_admin then 'admin' when lower(excluded.email)<>v_admin_email and public.profiles.role='admin' then 'buyer' else public.profiles.role end,
+  account_type=case when excluded.is_admin then 'both' when lower(excluded.email)<>v_admin_email and public.profiles.role='admin' then 'buyer' else public.profiles.account_type end,
+  is_admin=excluded.is_admin,
+  can_buy=case when excluded.is_admin then true else public.profiles.can_buy end,
+  can_sell=case when excluded.is_admin then true when lower(excluded.email)<>v_admin_email then false else public.profiles.can_sell end;
+ return new;
+end; $$;
+update public.profiles p set account_setup_completed=true
+from auth.users u where u.id=p.id and u.email_confirmed_at is not null
+ and (p.role='admin' or p.account_type in ('buyer','seller','both'));
