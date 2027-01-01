@@ -55,7 +55,10 @@ async function submitVerification(){
  const uploadPrivate=async f=>{const ext=f.name.split('.').pop().toLowerCase(),path=currentUser.id+'/'+crypto.randomUUID()+'.'+ext;const {error}=await client.storage.from('seller-verification').upload(path,f,{contentType:f.type,upsert:false});return {path,error}};
  const doc=await uploadPrivate(file);if(doc.error){el('verificationStatus').textContent='Document upload failed: '+doc.error.message;return}
  const face=await uploadPrivate(selfie);if(face.error){el('verificationStatus').textContent='Selfie upload failed: '+face.error.message;return}
- const {error}=await client.from('seller_verification_requests').insert({seller_id:currentUser.id,legal_name,country,document_type,document_path:doc.path,selfie_path:face.path});
+ const {data:pending}=await client.from('seller_verification_requests').select('id').eq('seller_id',currentUser.id).eq('status','pending').order('submitted_at',{ascending:false}).limit(1);
+ const payload={seller_id:currentUser.id,legal_name,country,document_type,document_path:doc.path,selfie_path:face.path};
+ const result=pending?.length?await client.from('seller_verification_requests').update({legal_name,country,document_type,document_path:doc.path,selfie_path:face.path}).eq('id',pending[0].id).eq('seller_id',currentUser.id):await client.from('seller_verification_requests').insert(payload);
+ const {error}=result;
  if(error){el('verificationStatus').textContent='Could not submit application: '+error.message;return}
  el('verifyDocument').value='';el('verifySelfie').value='';
  await client.from('profiles').update({verification_status:'pending',is_verified:false}).eq('id',currentUser.id);
